@@ -155,34 +155,34 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
                 // Each header cell repeats the width and breakpoint of the cell
                 // below it, so the two must change together.
                 div(className='flex items-center gap-x-4 pb-2')
-                  span(className={cn(headClass, 'min-w-0 flex-1')}) Player
-                  span(className={cn(headClass, 'hidden w-44 shrink-0 md:inline')}) Numbers
-                  span(className={cn(headClass, 'hidden w-24 shrink-0 lg:inline')}) Game
-                  span(className={cn(headClass, 'hidden w-44 shrink-0 lg:inline')}) Draw Date
-                  span(className={cn(headClass, 'w-28 shrink-0 text-right')}) Status
-                  span(className={cn(headClass, 'w-28 shrink-0 text-right')}) Stake
+                  span(className={cn(headClass, 'w-28')}) Player
+                  span(className={cn(headClass, 'w-32 shrink-0 text-center')}) Numbers
+                  span(className={cn(headClass, 'hidden w-28 text-center shrink-0 lg:inline')}) Game
+                  span(className={cn(headClass, 'hidden w-36 shrink-0 lg:inline')}) Draw Date
+                  span(className={cn(headClass, 'w-28 shrink-0 text-center')}) Status
+                  span(className={cn(headClass, 'w-28 shrink-0 text-center')}) Stake
                   span(className={cn(headClass, 'hidden w-28 shrink-0 text-right sm:inline')}) Payout
                   span(className={cn(headClass, 'hidden w-24 shrink-0 text-right xl:inline')}) Bought
                 ul(className='overview-feed')
                   each ticket in house.tickets key ticket.ticketId
-                    li(className='flex items-center gap-x-4')
+                    li(className='flex items-center w- gap-x-1')
                       Link(
                         ~ to={adminPlayerPath(hostname, house.accountId, ticket.userId)}
                         ~ aria-label={`Open ${ticket.playerName}`}
-                        ~ className='-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                        ~ className='flex items-center w-28 gap-2 transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                         ~ )
                         if ticket.playerImageUrl
-                          img(src={ticket.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-7 shrink-0 rounded-full border object-cover')
+                          img(src={ticket.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-6 shrink-0 rounded-full border object-cover')
                         else
-                          div(className='grid size-7 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground')
+                          div(className='grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground')
                             Icon(name='person' size={14})
                         p(className='truncate text-sm text-foreground') #{ticket.playerName}
-                      span(className='hidden w-44 shrink-0 truncate font-sans font-[450] text-base tabular-nums text-foreground md:inline') #{formatNumbers(ticket.numbers)}
-                      div(className='hidden w-24 min-w-0 shrink-0 lg:block')
+                      span(className='hidden w-32 shrink-0 truncate font-sans font-[450] text-base tabular-nums text-foreground md:inline') #{formatNumbers(ticket.numbers)}
+                      div(className='hidden w-28 min-w-0 shrink-0 lg:block')
                         p(className='truncate text-sm text-muted-foreground') #{GAMES[ticket.game].name}
-                      div(className='hidden w-44 min-w-0 shrink-0 lg:block')
+                      div(className='hidden w-36 min-w-0 shrink-0 lg:block')
                         p(className='truncate font-mono text-sm text-muted-foreground') #{formatDraw(ticket.drawDate, ticket.drawTime)}
-                      div(className='w-28 shrink-0 text-right')
+                      div(className='w-28 shrink-0 font-mono text-right')
                         span(className={cn(chipClass, STATUS_TONE[ticket.status])}) #{ticket.status}
                       span(className='w-28 shrink-0 text-right font-sans font-[450] text-sm tabular-nums text-muted-foreground') #{formatCredits(ticket.cost)}
                       // A prize is unknown until the draw has run, so a pending

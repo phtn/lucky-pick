@@ -8,7 +8,7 @@ import { formatCount } from '@/lib/overview/metrics'
 import { formatDraw } from '@/lib/tickets/format'
 import { cn } from '@/lib/utils'
 import type { FunctionReturnType } from 'convex/server'
-import { api } from '../../convex/_generated/api'
+import { api } from '@@/convex/_generated/api'
 
 module
   type DrawResult = FunctionReturnType<typeof api.tickets.q.recentResults>[number]
@@ -29,7 +29,7 @@ module
     none: 'no tickets'
   }
 
-  const formatCredits = (value: number) => `${value.toLocaleString('en-US')} CR`
+  const formatCredits = (value: number) => `₱${value.toLocaleString('en-US')}`
   // Ascending, the way a result is read out, whatever order it was stored in.
   const formatNumbers = (numbers: readonly number[] | null) =>
     numbers === null ? '—' : [...numbers].sort((a, b) => a - b).join(' · ')
@@ -117,11 +117,11 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
                 // Each header cell repeats the width and breakpoint of the cell
                 // below it, so the two must change together.
                 div(className='flex items-center gap-x-4 pb-2')
-                  span(className={cn(headClass, 'min-w-0 flex-1')}) Result numbers
-                  span(className={cn(headClass, 'hidden w-24 shrink-0 lg:inline')}) Game
-                  span(className={cn(headClass, 'hidden w-44 shrink-0 md:inline')}) Draw Date
+                  span(className={cn(headClass, 'w-28 shrink-0 inline')}) Result numbers
+                  span(className={cn(headClass, 'hidden w-28 shrink-0 lg:inline')}) Game
+                  span(className={cn(headClass, 'hidden w-40 shrink-0 md:inline')}) Draw Date
                   span(className={cn(headClass, 'w-20 shrink-0 text-right')}) Winners
-                  span(className={cn(headClass, 'hidden w-44 shrink-0 md:inline')}) Numbers
+                  span(className={cn(headClass, 'hidden w-40 shrink-0 md:inline')}) Numbers
                   span(className={cn(headClass, 'hidden w-24 shrink-0 text-right xl:inline')}) Tickets sold
                   span(className={cn(headClass, 'hidden w-28 shrink-0 text-right lg:inline')}) Sales
                   span(className={cn(headClass, 'hidden w-28 shrink-0 text-right sm:inline')}) Payout

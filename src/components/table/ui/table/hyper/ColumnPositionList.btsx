@@ -45,7 +45,7 @@ Sortable(value={reorderableColumnIds} onValueChange={onReorder})
           ~ render={createElement(Menu.Item, {
           ~   closeOnClick: false,
           ~   title: `Drag ${getColumnHeaderText(column)} to reposition it`,
-          ~   className: 'group/drag flex h-8 items-center justify-between rounded-xs bg-transparent ps-3 pe-1 text-sm text-btable-foreground opacity-100 hover:bg-btable-sand/10 dark:text-white dark:hover:bg-btable-sand/2 dark:hover:text-btable-sand/95',
+          ~   className: 'group/drag flex h-9 items-center justify-between rounded-xs bg-transparent px-3 text-sm text-btable-foreground opacity-100 hover:bg-btable-sand/10 dark:text-white dark:hover:bg-btable-sand/2 dark:hover:text-foreground',
           ~ })}
           ~ )
           span #{getColumnHeaderText(column)}

@@ -109,11 +109,6 @@ aside(className='admin-sidebar' data-compact={isCompact || undefined} aria-label
     div(className='admin-sidebar-header' data-sidebar-hover-ignore={true})
       div(className='admin-brand')
         Link(to='/' className='admin-brand-link' href={homeUrl} aria-label='Return to Lucky Pick')
-          div(className="brand-mark rounded-full! aspect-square! scale-50")
-            span(className="brand-mark__number")
-            span(className="brand-mark__orbit blur-xs" aria-hidden="true")
-            span(className="brand-mark__orbiter -rotate-5 scale-130 opacity-90" aria-hidden="true")
-            span(className="brand-mark__orbit" aria-hidden="true")
           span Admin
         if !isCompact
           ToggleSidebar(isCompact={isCompact} toggleSidebar={toggleSidebar} className='justify-end')
@@ -139,7 +134,7 @@ aside(className='admin-sidebar' data-compact={isCompact || undefined} aria-label
           ~ aria-label={item.label}
           ~ title={item.label}
           ~ )
-          Icon(name={item.icon} size={18} className='admin-link-icon')
+          Icon(name={item.icon} className='admin-link-icon')
 
     div(className='admin-sidebar-bottom')
       if identity

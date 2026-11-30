@@ -9,5 +9,6 @@ export const CREDIT_CURRENCY = 'PHP' as const
 export const MAX_TOPUP_CREDITS = 10_000_000
 
 /** Whole credits only; `Number.isSafeInteger` also rules out NaN and Infinity. */
-export const isTopupAmount = (value: number) =>
-  Number.isSafeInteger(value) && value >= 1 && value <= MAX_TOPUP_CREDITS
+export const isTopupAmount = (value: number) => Number.isSafeInteger(value) && value >= 1 && value <= MAX_TOPUP_CREDITS
+
+export const formatCredits = (value: number) => `₱${value.toLocaleString('en-US')}`

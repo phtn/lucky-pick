@@ -5,14 +5,14 @@ import { adminPlayerPath } from '@/lib/admin/console-paths'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { Icon } from '@/lib/icons'
 import { formatCount } from '@/lib/overview/metrics'
-import { api } from '../../convex/_generated/api'
+import { api } from '@@/convex/_generated/api'
+import { formatCredits } from '@/lib/money/credits';
 
 module
   const blankClass = 'rounded-lg border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground'
   const headClass = 'font-mono text-2xs uppercase tracking-[0.14em] text-muted-foreground'
 
   const joinedFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-  const formatCredits = (value: number) => `${value.toLocaleString('en-US')} CR`
 
 setup
   const { user, isLoading } = useFirebaseUser()
@@ -27,7 +27,7 @@ setup
 section(className='relative overview-page px-4 pb-16 md:px-6')
   div(className='overview-content')
     Masthead(
-      ~ eyebrow='Admin · Console'
+      // ~ eyebrow='Admin · Console'
       ~ title='Players'
       ~ description='Everyone who has chosen one of your houses to play against, and what they hold there.'
       ~ )

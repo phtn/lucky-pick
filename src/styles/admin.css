@@ -160,7 +160,7 @@
 }
 
 .admin-link-icon {
-  flex-basis: 24px;
+  flex-basis: 28px;
   color: var(--muted-foreground);
 }
 
@@ -289,4 +289,3 @@
     padding-inline: 24px;
   }
 }
-

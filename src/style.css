@@ -1,5 +1,4 @@
 @import './components/table/table.css';
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap');
 @import 'tailwindcss';
 
 /* Theme token sets. Each scopes itself to [data-theme='<id>'] (plus .dark),

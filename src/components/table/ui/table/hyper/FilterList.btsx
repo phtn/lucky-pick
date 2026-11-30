@@ -33,11 +33,11 @@ module
   // Shared row geometry: every list row is a uniform 32px tall with the same
   // inset, root page or drilled in.
   const ROW_CLASS: ClassValue =
-    'relative flex md:h-9 h-10 cursor-default select-none items-center gap-2 rounded-[1px] ps-2 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-btable-sidebar dark:data-[selected=true]:bg-indigo-100/8'
+    'relative flex md:h-9 h-10 cursor-default select-none items-center gap-2 rounded-[1px] ps-2 text-sm outline-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-btable-sidebar dark:data-[selected=true]:bg-indigo-100/8'
   const LIST_CLASS: ClassValue = 'max-h-80 scroll-py-1 overflow-x-hidden overflow-y-auto bg-btable-surface/70'
-  const HEADER_CLASS: ClassValue = 'flex md:h-9 h-10 shrink-0 items-center gap-1.5 border-b border-btable-border/35 px-1 bg-btable-surface'
+  const HEADER_CLASS: ClassValue = 'flex md:h-9 h-10 shrink-0 items-center gap-1.5 border-b-[0.5px] border-btable-border/35 px-1 bg-btable-surface outline-none'
   const SEARCH_CLASS: ClassValue =
-    'h-8 w-full min-w-0 bg-transparent font-mono text-xs -tracking-[0.02em] outline-hidden placeholder:select-none placeholder:text-btable-muted-foreground/80 px-1'
+    'h-8 w-76 font-mono text-xs -tracking-[0.02em] placeholder:select-none placeholder:text-btable-muted-foreground/80 -m-1 px-2 border-none'
   const MUTED_ROW_LABEL_CLASS: ClassValue = 'truncate text-btable-muted-foreground'
   const SUMMARY_CLASS: ClassValue = 'ml-auto truncate font-mono text-xs text-indigo-500 dark:text-indigo-300'
   const CHECK_CLASS: ClassValue = 'ml-auto mr-1 size-3.5 shrink-0 text-indigo-500 dark:text-indigo-300'
