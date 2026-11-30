@@ -553,10 +553,6 @@
   .number-grid__matrix {
     gap: 8px;
   }
-  .number-grid__new {
-    gap: 28px;
-  }
-
   .number-grid__matrix > button {
     aspect-ratio: 1 / 1;
     font-size: 14px;
@@ -576,6 +572,110 @@
 
   .random-bets__note {
     display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .tickets-shell {
+    height: 100dvh;
+    overflow: clip;
+  }
+
+  .tickets-shell > .app-frame {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100%;
+    overflow: clip;
+  }
+
+  .tickets-page {
+    grid-template-columns: clamp(13rem, 24vw, 22.5rem) minmax(0, 1fr) clamp(16rem, 25vw, 23.75rem);
+    grid-template-rows: minmax(0, 1fr);
+    gap: clamp(12px, 2vw, 32px);
+    align-items: stretch;
+    margin-top: clamp(8px, 1.5dvh, 24px);
+    min-height: 0;
+    overflow: clip;
+  }
+
+  .tickets-page .app-column {
+    min-width: 0;
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+
+  .tickets-page .app-column--bet,
+  .tickets-page .app-column--draw {
+    overflow-y: auto;
+  }
+
+  .tickets-page .app-column--bet > div {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .tickets-page .bet-panel {
+    --bet-panel-padding: clamp(10px, 2dvh, 18px);
+    display: flex;
+    flex-direction: column;
+    gap: clamp(4px, 1dvh, 12px);
+    height: 100%;
+  }
+
+  .tickets-page .bet-panel__header,
+  .tickets-page .number-grid__actions,
+  .tickets-page .random-bets {
+    flex-shrink: 0;
+    margin: 0;
+  }
+
+  .tickets-page .number-grid {
+    container-type: size;
+    display: grid;
+    place-items: center;
+    flex: 1 1 0;
+    min-height: 13rem;
+    padding: 4px;
+  }
+
+  .tickets-page .number-grid__new {
+    --number-grid-gap: clamp(8px, 1.4dvh, 14px);
+    /* Each supported board has at most as many rows as columns. */
+    width: min(100cqw, 100cqh);
+  }
+
+  .tickets-page .number-grid__new > button {
+    font-size: clamp(0.75rem, 5cqh, 1.125rem);
+    line-height: 1;
+  }
+
+  .tickets-page .random-bets__options > button {
+    height: clamp(36px, 7dvh, 48px);
+  }
+
+  .tickets-page .random-bets__note {
+    display: none;
+  }
+
+  .tickets-page .app-column--info {
+    overflow: clip;
+  }
+
+  .tickets-page [data-slot='tab-panel'] {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .tickets-page [data-slot='tab-panel-list'] {
+    flex-shrink: 0;
+  }
+
+  .tickets-page [data-slot='tab-panel-content'] {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
   }
 }
 

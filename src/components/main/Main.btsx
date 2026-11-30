@@ -39,7 +39,7 @@ props {}: {}
 setup
   const pathname = usePathname();
   const session = {};
-div(className='app-shell')
+div(className={cn('app-shell', pathname === '/tickets' && 'tickets-shell')})
   div(className="app-frame h-screen relative z-10 w-full max-w-[1480px] mx-auto md:px-4 px-2 pt-4 md:py-2 overflow-x-hidden")
     AnalyticsSessionContext(value={session})
       AppHeader

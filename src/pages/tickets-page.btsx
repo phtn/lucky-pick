@@ -244,17 +244,17 @@ setup
     setBetType(bt);
   };
 
-div(className="app-main-grid grid grid-cols-1 xl:grid-cols-[360px_1fr_380px] gap-4 md:gap-8 items-start")
+div(className="tickets-page app-main-grid grid grid-cols-1 gap-4 md:gap-8 items-start")
   if toast
     div(className="fixed top-5 right-5 z-[9999] max-w-[min(20rem,calc(100vw-2.5rem))] px-4 py-2.5 rounded-full bg-ball text-ball-ink text-[13px] font-bold shadow-[0_8px_24px_rgba(0,0,0,0.4)] animate-[winnerPop_0.4s_ease]")
       | #{toast}
 
   // BANKER COLUMN
-  div(className="app-column app-column--bet order-2 xl:order-1 space-y-4")
+  div(className="app-column app-column--bet order-2 lg:order-1 space-y-4")
     BankerPanel(game={game})
 
   // NUMBER PICKER COLUMN
-  div(className="app-column app-column--draw order-1 xl:order-2")
+  div(className="app-column app-column--draw order-1 lg:order-2")
     NewBetPanel(
       ~ game={game}
       ~ jackpot={jackpot}
