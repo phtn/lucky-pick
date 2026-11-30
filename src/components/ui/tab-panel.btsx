@@ -15,7 +15,7 @@ component TabPanelTrigger
   props { className, ...props }: TabPanelTriggerProps
   Tabs.Tab(
     ~ data-slot="tab-panel-trigger"
-    ~ className={cn('inline-flex shrink-0 items-center justify-center gap-2 border-b-2 border-transparent px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-active:border-primary data-active:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-40 motion-reduce:transition-none', className)}
+    ~ className={cn('rounded-none inline-flex shrink-0 items-center justify-center gap-2 border-b-2 border-transparent px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-active:border-primary data-active:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 data-disabled:pointer-events-none data-disabled:opacity-40 motion-reduce:transition-none', className)}
     ~ {...props}
     ~ )
 

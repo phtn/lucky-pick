@@ -1,12 +1,13 @@
 import { NuqsAdapter } from '@octanejs/nuqs/adapters/react'
 import { sortFn_basic, sortFn_text, type ColumnDef } from '@octanejs/tanstack-table'
-import { createElement, useEffect, useState } from 'octane'
+import { createElement } from 'octane'
 import { Masthead } from '@/components/overview'
 import DataTable from '@/components/table/ui/table/DataTable.btsx'
 import { createHeader } from '@/components/table/ui/table/hyper/create-header'
 import type { features } from '@/components/table/ui/table/hyper/features'
 import TabPanel, { TabPanelContent, TabPanelList, TabPanelTrigger } from '@/components/ui/tab-panel.btsx'
 import { useConvexQuery } from '@/hooks/use-convex-query'
+import { useUpcomingDraws } from '@/hooks/use-upcoming-draws'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { GAMES } from '@/lib/games'
 import { Icon } from '@/lib/icons'
@@ -15,6 +16,7 @@ import { formatDraw } from '@/lib/tickets/format'
 import { cn } from '@/lib/utils'
 import type { FunctionReturnType } from 'convex/server'
 import { api } from '@@/convex/_generated/api'
+import { formatCredits } from '@/lib/money/credits';
 
 module
   type DrawResult = FunctionReturnType<typeof api.tickets.q.recentResults>[number]
@@ -37,7 +39,6 @@ module
   const renderStatus = (status: DrawStatus) =>
     createElement('span', { className: cn(chipClass, STATUS_TONE[status]) }, statusLabel(status))
 
-  const formatCredits = (value: number) => `₱${value.toLocaleString('en-US')}`
   // Ascending, the way a result is read out, whatever order it was stored in.
   const formatNumbers = (numbers: readonly number[] | null) =>
     numbers === null ? '—' : [...numbers].sort((a, b) => a - b).join(' · ')
@@ -66,21 +67,21 @@ module
   const RECENT_COLUMNS: Array<ColumnDef<typeof features, DrawResult>> = [
     {
       id: 'result-numbers', header: createHeader('Result numbers'), accessorFn: (draw) => formatNumbers(draw.numbers),
-      sortFn: sortFn_text, size: 185
+      sortFn: sortFn_text, size:270
     },
     GAME_COLUMN,
     {
       id: 'draw', header: createHeader('Draw date'), accessorFn: (draw) => `${draw.date} ${resultTime(draw) ?? ''}`,
       cell: ({ row }) => formatDraw(row.original.date, resultTime(row.original)),
-      sortFn: sortFn_basic, size: 210
+      sortFn: sortFn_basic, size: 200
     },
     {
       id: 'winners', header: createHeader('Winners'), accessorFn: (draw) => draw.winners,
-      cell: ({ row }) => withPartial(formatCount(row.original.winners), row.original.partial),
-      sortFn: sortFn_basic, size: 110
+      cell: ({ row }) => formatCount(row.original.winners),
+      sortFn: sortFn_basic, size: 100
     },
     {
-      id: 'winning-tickets', header: createHeader('Winning ticket numbers'),
+      id: 'winning-tickets', header: createHeader('Winning numbers'),
       accessorFn: (draw) => draw.winningNumbers.map(formatNumbers).join('\n'),
       cell: ({ row }) => createElement(WinningNumbers, { result: row.original }),
       enableSorting: false, size: 220
@@ -90,8 +91,8 @@ module
     {
       id: 'payout', header: createHeader('Payout'), accessorFn: (draw) => draw.payout,
       cell: ({ row }) => createElement('span', {
-        className: row.original.payout > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'
-      }, withPartial(formatCredits(row.original.payout), row.original.partial)),
+        className: row.original.payout > 0 ? 'text-emerald-700 dark:text-emerald-400 text-right' : 'text-muted-foreground text-right'
+      }, formatCredits(row.original.payout)),
       sortFn: sortFn_basic, size: 120
     },
     {
@@ -114,11 +115,6 @@ module
     }
   ]
 
-  // The upcoming draws are asked for by the hour: draws are held on the hour,
-  // so that is exact, and the query's arguments stay put in between.
-  const HOUR_MS = 3_600_000
-  const readHour = () => Math.floor(Date.now() / HOUR_MS) * HOUR_MS
-
 component WinningNumbers
   props { result }: { result: DrawResult }
   if result.winningNumbers.length === 0
@@ -139,14 +135,7 @@ component LoadingDraws
 setup
   const { user, isLoading } = useFirebaseUser()
   const isSignedIn = user !== null
-  // Checked every minute so a page left open across a draw moves on to the
-  // next one; the state only changes when the hour does.
-  const [hour, setHour] = useState(readHour)
-  useEffect(() => {
-    const timer = setInterval(() => setHour(readHour()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-  const upcoming = useConvexQuery(api.tickets.q.upcomingDraws, { now: hour }, { enabled: isSignedIn })
+  const { draws: upcoming } = useUpcomingDraws(isSignedIn)
   // The results are public; the ticket figures beside each one are the
   // caller's own houses', derived from their identity on the server.
   const results = useConvexQuery(api.tickets.q.recentResults, {}, { enabled: isSignedIn })

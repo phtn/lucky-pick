@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test'
 import { expect, test } from 'vitest'
+import type { AccountStatus } from '../../src/lib/accounts/accounts'
 import { api } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
-import { god, member } from '../lib/testIdentities'
+import { god, member, staff } from '../lib/testIdentities'
 import schema from '../schema'
 import { post } from './post'
 import { getSystemWallet } from './wallets'
@@ -156,4 +157,88 @@ test('myLedgerHistory clamps limit and caps at the history limit', async () => {
   expect(await read(NaN)).toHaveLength(20)
   // Newest first: the limit trims the old end, not the new one.
   expect((await read(3)).map((e) => e.amount)).toEqual([25, 24, 23])
+})
+
+test('myHouseOverview scopes balances, players and Manila sales periods to the caller’s houses', async () => {
+  const { t, anaId, benId } = await setup()
+  const catId = await t.withIdentity(cat).mutation(api.users.m.ensureCurrent, {})
+  const house = async (name: string, contact: typeof ana, status: AccountStatus) => {
+    const accountId = await t.withIdentity(god).mutation(api.accounts.m.create, {
+      name,
+      primaryContact: { name: contact.subject, email: `${contact.subject}@example.com` }
+    })
+    await t.run(async (ctx) => {
+      const account = (await ctx.db.get(accountId))!
+      await ctx.db.patch(accountId, { status, primaryContact: { ...account.primaryContact, tokenIdentifier: contact.tokenIdentifier } })
+    })
+    return accountId
+  }
+  const active = await house('Active House', ana, 'active')
+  const confirmed = await house('Confirmed House', ana, 'confirmed')
+  const suspended = await house('Suspended House', ana, 'suspended')
+  const other = await house('Other House', ben, 'active')
+
+  await t.run(async (ctx) => {
+    // Ben's remaining wallet at Active House still counts after he switches.
+    await ctx.db.patch(benId, { selectedAccountId: other })
+    await ctx.db.patch(anaId, { selectedAccountId: active })
+    await ctx.db.patch(catId, { selectedAccountId: confirmed })
+    for (const { accountId, userId, available, held } of [
+      { accountId: active, userId: benId, available: 80, held: 20 },
+      { accountId: confirmed, userId: anaId, available: 40, held: 0 },
+      { accountId: suspended, userId: anaId, available: 500, held: 0 },
+      { accountId: other, userId: benId, available: 1000, held: 0 }
+    ]) {
+      await ctx.db.insert('wallets', {
+        kind: 'user', accountId, userId, systemKey: null, available, held,
+        floor: 0, status: 'active', createdAt: 1, updatedAt: 1
+      })
+    }
+    const float = (await ctx.db.query('wallets')
+      .withIndex('by_accountId_and_kind', (q) => q.eq('accountId', active).eq('kind', 'partnerFloat'))
+      .unique())!
+    await ctx.db.patch(float._id, { available: 2000 })
+
+    const buy = (accountId: Id<'accounts'>, date: string, cost: number, status: 'pending' | 'won' | 'lost' = 'pending') => ctx.db.insert('tickets', {
+      accountId, userId: anaId, createdAt: Date.parse(date), cost, status,
+      game: '6/42', betType: 3, numbers: [1, 2, 3], hits: 0
+    })
+    await buy(active, '2026-11-29T15:59:59.999Z', 100)
+    await buy(confirmed, '2026-11-29T16:00:00Z', 25) // Monday in Manila
+    await buy(active, '2026-11-30T15:59:59.999Z', 30, 'lost')
+    await buy(active, '2026-11-30T16:00:00Z', 40, 'won') // December 1 in Manila
+    await buy(confirmed, '2026-12-01T01:00:00Z', 50)
+    await buy(active, '2026-12-01T16:00:00Z', 60) // December 2 in Manila
+    await buy(active, '2026-12-06T16:00:00Z', 70)
+    await buy(active, '2026-12-07T16:00:00Z', 80)
+    await buy(suspended, '2026-12-01T01:00:00Z', 500)
+    await buy(other, '2026-12-01T01:00:00Z', 1000)
+  })
+
+  const dayStart = Date.parse('2026-11-30T16:00:00Z')
+  const overview = await t.withIdentity(ana).query(api.ledger.q.myHouseOverview, { dayStart })
+  expect(overview).toEqual({
+    houseCount: 2, housesPartial: false, circulatingCredits: 140, creditsPartial: false, playerCount: 2, playersPartial: false,
+    sales: {
+      today: { sales: 90, tickets: 2, partial: false },
+      week: { sales: 145, tickets: 4, partial: false },
+      month: { sales: 90, tickets: 2, partial: false }
+    }
+  })
+  const nextWeek = await t.withIdentity(ana).query(api.ledger.q.myHouseOverview, { dayStart: Date.parse('2026-12-07T16:00:00Z') })
+  expect(nextWeek.sales).toEqual({
+    today: { sales: 80, tickets: 1, partial: false },
+    week: { sales: 150, tickets: 2, partial: false },
+    month: { sales: 300, tickets: 5, partial: false }
+  })
+
+  expect(await t.withIdentity(ben).query(api.ledger.q.myHouseOverview, { dayStart })).toMatchObject({
+    houseCount: 1, circulatingCredits: 1000, playerCount: 1, sales: { today: { sales: 1000, tickets: 1 } }
+  })
+  const staffOverview = await t.withIdentity(staff).query(api.ledger.q.myHouseOverview, { dayStart })
+  expect(staffOverview).toMatchObject({ houseCount: 0, circulatingCredits: 0, playerCount: 0 })
+  expect(Object.values(staffOverview.sales)).toEqual(Array(3).fill({ sales: 0, tickets: 0, partial: false }))
+
+  await expect(t.query(api.ledger.q.myHouseOverview, { dayStart })).rejects.toThrow('Unauthorized.')
+  await expect(t.withIdentity(ana).query(api.ledger.q.myHouseOverview, { dayStart: dayStart + 1 })).rejects.toThrow('Expected the start of a Manila calendar day.')
 })

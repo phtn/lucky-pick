@@ -1,4 +1,5 @@
 import { v } from 'convex/values'
+import { DAY_MS, MANILA_OFFSET_MS } from '../../src/lib/tickets/manila-time'
 import { betTypeSchema, gameIdSchema } from '../games/d'
 
 /**
@@ -93,11 +94,9 @@ export const ticketFields = {
 export const ticketSchema = v.object(ticketFields)
 
 /** Draws are held at 9PM in Manila, which is UTC+8 all year. */
-const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000
 const DRAW_HOUR = 21
 /** Every game draws at the same hour today, so this is the one value `drawTime` takes. */
 export const DRAW_TIME = `${DRAW_HOUR}:00`
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * The Manila date of the next draw a ticket bought at `now` is entered in:

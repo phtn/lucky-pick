@@ -1,5 +1,7 @@
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
+import { canUseAccount } from '../../src/lib/accounts/accounts'
+import { DAY_MS, MANILA_OFFSET_MS, startOfManilaDay } from '../../src/lib/tickets/manila-time'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { query } from '../_generated/server'
@@ -178,8 +180,99 @@ export const partnerFloatHistory = query({
   }
 })
 
-/** Houses one contact can front, and how much of each float's history the profile carries. */
+/** Linked houses read for one contact. */
 const MY_HOUSE_LIMIT = 50
+const OVERVIEW_WALLET_READ_LIMIT = 2_000
+const OVERVIEW_PLAYER_READ_LIMIT = 2_000
+const OVERVIEW_TICKET_READ_LIMIT = 5_000
+
+const overviewSales = v.object({ sales: v.number(), tickets: v.number(), partial: v.boolean() })
+
+/** House, wallet, player and ticket figures for the caller's usable houses. */
+export const myHouseOverview = query({
+  args: { dayStart: v.number() },
+  returns: v.object({
+    houseCount: v.number(),
+    housesPartial: v.boolean(),
+    circulatingCredits: v.number(),
+    creditsPartial: v.boolean(),
+    playerCount: v.number(),
+    playersPartial: v.boolean(),
+    sales: v.object({ today: overviewSales, week: overviewSales, month: overviewSales })
+  }),
+  handler: async (ctx, { dayStart }) => {
+    const identity = await ctx.auth.getUserIdentity()
+    if (!identity) throw new ConvexError('Unauthorized.')
+
+    const dayEnd = dayStart + DAY_MS
+    const manila = new Date(dayStart + MANILA_OFFSET_MS)
+    if (!Number.isFinite(manila.getTime()) || dayStart !== startOfManilaDay(dayStart)) {
+      throw new ConvexError('Expected the start of a Manila calendar day.')
+    }
+    const daysSinceMonday = (manila.getUTCDay() + 6) % 7
+    const weekStart = dayStart - daysSinceMonday * DAY_MS
+    const monthStart = dayStart - (manila.getUTCDate() - 1) * DAY_MS
+
+    const accounts = await ctx.db
+      .query('accounts')
+      .withIndex('by_primaryContact_tokenIdentifier', (q) =>
+        q.eq('primaryContact.tokenIdentifier', identity.tokenIdentifier)
+      )
+      .take(MY_HOUSE_LIMIT + 1)
+    const houses = accounts.slice(0, MY_HOUSE_LIMIT).filter((account) => canUseAccount(account.status))
+    const housesPartial = accounts.length > MY_HOUSE_LIMIT
+    let creditsPartial = housesPartial
+    let circulatingCredits = 0
+    let walletsRemaining = OVERVIEW_WALLET_READ_LIMIT
+    let playerCount = 0
+    let playersPartial = housesPartial
+    let ticketsRemaining = OVERVIEW_TICKET_READ_LIMIT
+    const emptySales = () => ({ sales: 0, tickets: 0, partial: housesPartial })
+    const sales = { today: emptySales(), week: emptySales(), month: emptySales() }
+    const periods = [[dayStart, sales.today], [weekStart, sales.week], [monthStart, sales.month]] as const
+
+    for (const house of houses) {
+      // A wallet can still hold credits after its player switches houses.
+      const wallets = await ctx.db
+        .query('wallets')
+        .withIndex('by_accountId_and_kind', (q) => q.eq('accountId', house._id).eq('kind', 'user'))
+        .take(walletsRemaining + 1)
+      for (const wallet of wallets.slice(0, walletsRemaining)) circulatingCredits += wallet.available + wallet.held
+      if (wallets.length > walletsRemaining) creditsPartial = true
+      walletsRemaining -= Math.min(walletsRemaining, wallets.length)
+
+      const playersRemaining = OVERVIEW_PLAYER_READ_LIMIT - playerCount
+      const players = await ctx.db
+        .query('users')
+        .withIndex('by_selectedAccountId', (q) => q.eq('selectedAccountId', house._id))
+        .take(playersRemaining + 1)
+      if (players.length > playersRemaining) playersPartial = true
+      playerCount += Math.min(playersRemaining, players.length)
+
+      const tickets = await ctx.db
+        .query('tickets')
+        .withIndex('by_accountId_and_createdAt', (q) =>
+          q.eq('accountId', house._id).gte('createdAt', Math.min(weekStart, monthStart)).lt('createdAt', dayEnd)
+        )
+        .order('desc')
+        .take(ticketsRemaining + 1)
+      const firstOmitted = tickets[ticketsRemaining]
+      for (const [start, total] of periods) {
+        if (firstOmitted && firstOmitted.createdAt >= start) total.partial = true
+      }
+      for (const ticket of tickets.slice(0, ticketsRemaining)) {
+        for (const [start, total] of periods) {
+          if (ticket.createdAt < start) continue
+          total.sales += ticket.cost
+          total.tickets += 1
+        }
+      }
+      ticketsRemaining -= Math.min(ticketsRemaining, tickets.length)
+    }
+
+    return { houseCount: houses.length, housesPartial, circulatingCredits, creditsPartial, playerCount, playersPartial, sales }
+  }
+})
 
 const balanceValidator = v.union(v.object({ available: v.number(), held: v.number() }), v.null())
 const readBalance = (wallet: { available: number; held: number } | null) =>
