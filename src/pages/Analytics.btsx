@@ -25,7 +25,7 @@ setup
   const maxHits = summary && Math.max(1, ...summary.hits.map(row => row.count))
 
 AnalyticsSessionContext(value={session})
-  main(className="mx-auto w-full px-2 sm:px-4 md:px-8 lg:px-14 space-y-3" aria-label="Session insights")
+  main(className="mx-auto w-full px-2 sm:px-4 space-y-3" aria-label="Session insights")
     title Analytics · Lucky Pick
     TabPanel(defaultValue="analytics")
       TabPanelList(aria-label="Session insights")

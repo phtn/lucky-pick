@@ -13,6 +13,7 @@ import { createHeader } from '@/components/table/ui/table/hyper/create-header'
 import type { FilterDefinition } from '@/components/table/ui/table/hyper/filter-list-config'
 import type { DataTableFilterListProps } from '@/components/table/ui/table/types'
 import type { features } from '@/components/table/ui/table/hyper/features'
+import {Icon} from '@/lib/icons'
 
 module
   const GAME_IDS = RESULT_GAMES.map(game => game.id)
@@ -92,9 +93,14 @@ setup
 section(aria-label='Historical lottery results' className='space-y-3')
   div(className='flex flex-wrap items-center justify-between gap-3')
     div
-      h2(className='text-lg font-medium tracking-tight') Historical results
+      div(className='flex items-center gap-3')
+        h2(className='text-lg font-medium tracking-tight') Historical results
+        if dataset?.excludedRows ?? 0 > 0
+          p(className='text-xs text-muted-foreground')
+            a(href={current?.reportUrl} download='results-data-issues.json' className='text-base underline decoration-dotted underline-offset-2') &darr;
+
       if dataset
-        p(className='mt-1 text-xs text-muted-foreground' role='status') #{dataset.records.length.toLocaleString()} records
+        p(className='mt-1 text-xs text-muted-foreground' role='status') #{dataset.records.length.toLocaleString()} records &middot; #{sharedAdded.toLocaleString()} draws &middot; #{dataset.excludedRows} duplicates
     div(className='flex w-full flex-wrap items-center gap-2 sm:w-auto')
       div(className='min-w-40 flex-1 sm:w-64')
         SelectOctane(
@@ -109,27 +115,19 @@ section(aria-label='Historical lottery results' className='space-y-3')
       if dataset
         ResultsDeepDive(key={gameId} dataset={dataset} game={game})
       ResultsImportDrawer
-  if !sharedCurrent
-    p(role='status' className='text-xs text-muted-foreground') Loading shared imports…
-  elseif sharedCurrent.error
+  // if !sharedCurrent
+  //   p(role='status' className='text-xs text-muted-foreground') Loading shared imports…
+  if sharedCurrent?.error
     div(role='alert' className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground')
       p Could not load shared imports. CSV history is available.
       button(type='button' className='underline underline-offset-4' onClick={() => setAttempt(value => value + 1)}) Retry shared imports
-  elseif sharedAdded > 0
-    p(className='text-xs text-muted-foreground') Includes #{sharedAdded.toLocaleString()} draws imported online.
-  if loading
-    p(role='status' className='py-8 text-center text-sm text-muted-foreground') Loading #{game.label} results…
   if current?.error
     div(role='alert' className='rounded-sm border border-border p-4 text-sm space-y-3')
       p #{current.error}
       button(type='button' className='underline underline-offset-4' onClick={() => setAttempt(value => value + 1)}) Try again
   if dataset
     fragment
-      if dataset.excludedRows > 0
-        p(className='text-xs text-muted-foreground')
-          | #{dataset.excludedRows} duplicate or invalid source records excluded.
-          | #{' '}
-          a(href={current?.reportUrl} download='results-data-issues.json' className='underline underline-offset-4') Download data report
+
       DataTable(
         ~ key={gameId}
         ~ columns={columns}
@@ -143,7 +141,7 @@ section(aria-label='Historical lottery results' className='space-y-3')
         ~ pageSizes={[50, 100, 250, 500]}
         ~ urlKeyPrefix={`results-${gameId}-`}
         ~ rowClassName='normal-case tabular-nums'
-        ~ viewportClassName='h-[calc(100dvh-340px)] min-h-64 w-full'
+        ~ viewportClassName='h-[calc(100dvh-300px)] min-h-64 w-full'
         ~ emptyTitle='No results available'
         ~ emptyDescription='No readable draw results are available for this game.'
         ~ )

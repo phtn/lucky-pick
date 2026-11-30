@@ -62,7 +62,7 @@ module
   const TOGGLE_ICON_CLASS = 'size-5 text-btable-foreground/80 transition-colors group-hover/toggle:text-btable-foreground'
   const TOGGLE_ICON_CLASSES = {
     off: cn(TOGGLE_ICON_CLASS),
-    on: cn(TOGGLE_ICON_CLASS, 'opacity-100 text-orange-200')
+    on: cn(TOGGLE_ICON_CLASS, 'opacity-100 text-orange-400 dark:text-orange-200')
   }
 
 component ColumnViewTrigger
