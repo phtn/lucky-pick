@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'octane'
-import { Masthead, Panel } from '@/components/overview'
+import { NuqsAdapter } from '@octanejs/nuqs/adapters/react'
+import { sortFn_basic, sortFn_text, type ColumnDef } from '@octanejs/tanstack-table'
+import { createElement, useEffect, useState } from 'octane'
+import { Masthead } from '@/components/overview'
+import DataTable from '@/components/table/ui/table/DataTable.btsx'
+import { createHeader } from '@/components/table/ui/table/hyper/create-header'
+import type { features } from '@/components/table/ui/table/hyper/features'
+import TabPanel, { TabPanelContent, TabPanelList, TabPanelTrigger } from '@/components/ui/tab-panel.btsx'
 import { useConvexQuery } from '@/hooks/use-convex-query'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { GAMES } from '@/lib/games'
@@ -12,37 +18,123 @@ import { api } from '@@/convex/_generated/api'
 
 module
   type DrawResult = FunctionReturnType<typeof api.tickets.q.recentResults>[number]
+  type UpcomingDraw = FunctionReturnType<typeof api.tickets.q.upcomingDraws>[number]
+  type DrawStatus = DrawResult['status'] | 'open'
+  type DrawSales = Pick<DrawResult, 'game' | 'tickets' | 'sales' | 'partial'>
 
   const blankClass = 'rounded-lg border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground'
-  const headClass = 'font-mono text-2xs uppercase tracking-[0.14em] text-muted-foreground'
   const chipClass = 'rounded-xs px-1.5 py-0.5 font-mono text-2xs uppercase tracking-wider'
+  const viewportClass = 'max-h-[min(65dvh,36rem)] w-full'
 
   // A draw's state is carried by the word, with colour only as a second cue.
-  const STATUS_TONE: Record<DrawResult['status'], string> = {
+  const STATUS_TONE: Record<DrawStatus, string> = {
+    open: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
     pending: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
     settled: 'bg-chart-good/15 text-emerald-700 dark:text-emerald-400',
     none: 'bg-foreground/5 text-muted-foreground'
   }
-  const STATUS_LABEL: Record<DrawResult['status'], string> = {
-    pending: 'pending',
-    settled: 'settled',
-    none: 'no tickets'
-  }
+  const statusLabel = (status: DrawStatus) => status === 'none' ? 'no tickets' : status
+  const renderStatus = (status: DrawStatus) =>
+    createElement('span', { className: cn(chipClass, STATUS_TONE[status]) }, statusLabel(status))
 
   const formatCredits = (value: number) => `₱${value.toLocaleString('en-US')}`
   // Ascending, the way a result is read out, whatever order it was stored in.
   const formatNumbers = (numbers: readonly number[] | null) =>
     numbers === null ? '—' : [...numbers].sort((a, b) => a - b).join(' · ')
+  const withPartial = (value: string, partial: boolean) => partial ? `${value}+` : value
 
   // A result stores its hour as PCSO prints it (`9PM`); the shared formatter
   // reads `HH:mm`. An imported result may carry no hour at all.
   const DRAW_TIMES: Record<string, string> = { '2PM': '14:00', '5PM': '17:00', '9PM': '21:00' }
-  const formatResultDraw = (result: DrawResult) => formatDraw(result.date, result.time === null ? null : DRAW_TIMES[result.time] ?? null)
+  const resultTime = (result: DrawResult) => result.time === null ? null : DRAW_TIMES[result.time] ?? null
+
+  const GAME_COLUMN = {
+    id: 'game', header: createHeader('Game'), accessorFn: (draw: DrawSales) => GAMES[draw.game].name,
+    sortFn: sortFn_text, size: 180
+  }
+  const TICKETS_COLUMN = {
+    id: 'tickets', header: createHeader('Tickets sold'), accessorFn: (draw: DrawSales) => draw.tickets,
+    cell: ({ row }: { row: { original: DrawSales } }) => withPartial(formatCount(row.original.tickets), row.original.partial),
+    sortFn: sortFn_basic, size: 135
+  }
+  const SALES_COLUMN = {
+    id: 'sales', header: createHeader('Sales'), accessorFn: (draw: DrawSales) => draw.sales,
+    cell: ({ row }: { row: { original: DrawSales } }) => withPartial(formatCredits(row.original.sales), row.original.partial),
+    sortFn: sortFn_basic, size: 120
+  }
+
+  const RECENT_COLUMNS: Array<ColumnDef<typeof features, DrawResult>> = [
+    {
+      id: 'result-numbers', header: createHeader('Result numbers'), accessorFn: (draw) => formatNumbers(draw.numbers),
+      sortFn: sortFn_text, size: 185
+    },
+    GAME_COLUMN,
+    {
+      id: 'draw', header: createHeader('Draw date'), accessorFn: (draw) => `${draw.date} ${resultTime(draw) ?? ''}`,
+      cell: ({ row }) => formatDraw(row.original.date, resultTime(row.original)),
+      sortFn: sortFn_basic, size: 210
+    },
+    {
+      id: 'winners', header: createHeader('Winners'), accessorFn: (draw) => draw.winners,
+      cell: ({ row }) => withPartial(formatCount(row.original.winners), row.original.partial),
+      sortFn: sortFn_basic, size: 110
+    },
+    {
+      id: 'winning-tickets', header: createHeader('Winning ticket numbers'),
+      accessorFn: (draw) => draw.winningNumbers.map(formatNumbers).join('\n'),
+      cell: ({ row }) => createElement(WinningNumbers, { result: row.original }),
+      enableSorting: false, size: 220
+    },
+    TICKETS_COLUMN,
+    SALES_COLUMN,
+    {
+      id: 'payout', header: createHeader('Payout'), accessorFn: (draw) => draw.payout,
+      cell: ({ row }) => createElement('span', {
+        className: row.original.payout > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'
+      }, withPartial(formatCredits(row.original.payout), row.original.partial)),
+      sortFn: sortFn_basic, size: 120
+    },
+    {
+      id: 'status', header: createHeader('Status'), accessorFn: (draw) => statusLabel(draw.status),
+      cell: ({ row }) => renderStatus(row.original.status), sortFn: sortFn_text, size: 110
+    }
+  ]
+  const UPCOMING_COLUMNS: Array<ColumnDef<typeof features, UpcomingDraw>> = [
+    GAME_COLUMN,
+    {
+      id: 'draw', header: createHeader('Draw date'), accessorFn: (draw) => `${draw.drawDate} ${draw.drawTime}`,
+      cell: ({ row }) => formatDraw(row.original.drawDate, row.original.drawTime),
+      sortFn: sortFn_basic, size: 210
+    },
+    TICKETS_COLUMN,
+    SALES_COLUMN,
+    {
+      id: 'status', header: createHeader('Status'), accessorFn: () => 'open',
+      cell: () => renderStatus('open'), enableSorting: false, size: 110
+    }
+  ]
 
   // The upcoming draws are asked for by the hour: draws are held on the hour,
   // so that is exact, and the query's arguments stay put in between.
   const HOUR_MS = 3_600_000
   const readHour = () => Math.floor(Date.now() / HOUR_MS) * HOUR_MS
+
+component WinningNumbers
+  props { result }: { result: DrawResult }
+  if result.winningNumbers.length === 0
+    span(className='text-muted-foreground') —
+  else
+    div(className='pr-2')
+      each numbers, index in result.winningNumbers key index
+        p(className='truncate') #{formatNumbers(numbers)}
+      if result.winners > result.winningNumbers.length
+        p(className='text-2xs text-muted-foreground') +#{formatCount(result.winners - result.winningNumbers.length)} more
+
+component LoadingDraws
+  props { label }: { label: string }
+  div(className='flex items-center gap-3 py-10' role='status')
+    Icon(name='spinner' size={16} className='animate-spin text-muted-foreground' aria-hidden='true')
+    p(className='text-sm text-muted-foreground') #{label}
 
 setup
   const { user, isLoading } = useFirebaseUser()
@@ -59,7 +151,7 @@ setup
   // caller's own houses', derived from their identity on the server.
   const results = useConvexQuery(api.tickets.q.recentResults, {}, { enabled: isSignedIn })
 
-section(className='relative overview-page px-4 pb-16 md:px-6')
+section(className='relative overview-page px-4 pb-16 md:px-0')
   div(className='overview-content')
     Masthead(
       ~ title='Results'
@@ -69,88 +161,45 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
     div(className='overview-sections')
       if !isSignedIn
         p(className={blankClass}) #{isLoading ? 'Checking your session…' : 'Sign in as a banker to see draw results.'}
-      elseif results === undefined
-        div(className='flex items-center gap-3 py-10')
-          Icon(name='spinner' size={16} className='animate-spin text-muted-foreground')
-          p(className='text-sm text-muted-foreground') Reading draw results…
       else
-        fragment
-          // A failed or late read of the schedule leaves this panel out rather
-          // than holding back the results below it.
-          if upcoming !== undefined
-            Panel(
-              ~ title='Upcoming draws'
-              ~ collapsible={false}
-              ~ meta={`${formatCount(upcoming.length)} ${upcoming.length === 1 ? 'draw' : 'draws'}`}
-              ~ )
-              if upcoming.length === 0
-                p(className={blankClass}) No game is on sale, so no draw is coming up.
+        NuqsAdapter
+          TabPanel(defaultValue='recent' className='space-y-4')
+            TabPanelList(aria-label='Draws' activateOnFocus)
+              TabPanelTrigger(value='recent') Recent draws
+              TabPanelTrigger(value='upcoming') Upcoming draws
+            TabPanelContent(value='recent')
+              if results === undefined
+                LoadingDraws(label='Reading draw results…')
               else
-                fragment
-                  // Each header cell repeats the width and breakpoint of the cell
-                  // below it, so the two must change together.
-                  div(className='flex items-center gap-x-4 pb-2')
-                    span(className={cn(headClass, 'min-w-0 flex-1')}) Game
-                    span(className={cn(headClass, 'w-44 shrink-0')}) Draw Date
-                    span(className={cn(headClass, 'hidden w-24 shrink-0 text-right sm:inline')}) Tickets sold
-                    span(className={cn(headClass, 'w-28 shrink-0 text-right')}) Sales
-                    span(className={cn(headClass, 'hidden w-28 shrink-0 text-right md:inline')}) Status
-                  ul(className='overview-feed')
-                    each draw in upcoming key draw.game
-                      li(className='flex items-center gap-x-4')
-                        span(className='min-w-0 flex-1 truncate font-sans font-[450] text-base text-foreground') #{GAMES[draw.game].name}
-                        div(className='w-44 min-w-0 shrink-0')
-                          p(className='truncate font-mono text-sm text-muted-foreground') #{formatDraw(draw.drawDate, draw.drawTime)}
-                        span(className='hidden w-24 shrink-0 text-right font-sans font-[450] text-sm tabular-nums text-muted-foreground sm:inline') #{formatCount(draw.tickets)}#{draw.partial ? '+' : ''}
-                        span(className={cn('w-28 shrink-0 text-right font-sans font-[450] text-sm tabular-nums', draw.sales > 0 ? 'text-foreground' : 'text-muted-foreground')}) #{formatCredits(draw.sales)}#{draw.partial ? '+' : ''}
-                        div(className='hidden w-28 shrink-0 text-right md:block')
-                          span(className={cn(chipClass, 'bg-amber-500/15 text-amber-700 dark:text-amber-400')}) open
-          Panel(
-            ~ title='Recent draws'
-            ~ collapsible={false}
-            ~ meta={`${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'}`}
-            ~ )
-            if results.length === 0
-              p(className={blankClass}) No draw result has been imported yet.
-            else
-              fragment
-                // Each header cell repeats the width and breakpoint of the cell
-                // below it, so the two must change together.
-                div(className='flex items-center gap-x-4 pb-2')
-                  span(className={cn(headClass, 'w-28 shrink-0 inline')}) Result numbers
-                  span(className={cn(headClass, 'hidden w-28 shrink-0 lg:inline')}) Game
-                  span(className={cn(headClass, 'hidden w-40 shrink-0 md:inline')}) Draw Date
-                  span(className={cn(headClass, 'w-20 shrink-0 text-right')}) Winners
-                  span(className={cn(headClass, 'hidden w-40 shrink-0 md:inline')}) Numbers
-                  span(className={cn(headClass, 'hidden w-24 shrink-0 text-right xl:inline')}) Tickets sold
-                  span(className={cn(headClass, 'hidden w-28 shrink-0 text-right lg:inline')}) Sales
-                  span(className={cn(headClass, 'hidden w-28 shrink-0 text-right sm:inline')}) Payout
-                  span(className={cn(headClass, 'w-28 shrink-0 text-right')}) Status
-                ul(className='overview-feed')
-                  each result in results key result.drawId
-                    li(className='flex items-center gap-x-4')
-                      span(className='min-w-0 flex-1 truncate font-sans font-[450] text-base tabular-nums text-foreground') #{formatNumbers(result.numbers)}
-                      div(className='hidden w-24 min-w-0 shrink-0 lg:block')
-                        p(className='truncate text-sm text-muted-foreground') #{GAMES[result.game].name}
-                      div(className='hidden w-44 min-w-0 shrink-0 md:block')
-                        p(className='truncate font-mono text-sm text-muted-foreground') #{formatResultDraw(result)}
-                      // A `+` marks a draw with more tickets than were counted.
-                      span(className={cn('w-20 shrink-0 text-right font-sans font-[450] text-sm tabular-nums', result.winners > 0 ? 'text-foreground' : 'text-muted-foreground')}) #{formatCount(result.winners)}#{result.partial ? '+' : ''}
-                      // The numbers a winning player held. One ticket per line; a
-                      // draw with more winners than are carried says how many more.
-                      div(className='hidden w-44 min-w-0 shrink-0 md:block')
-                        if result.winningNumbers.length === 0
-                          p(className='text-sm text-muted-foreground') —
-                        else
-                          fragment
-                            each numbers, index in result.winningNumbers key index
-                              p(className='truncate font-sans font-[450] text-sm tabular-nums text-foreground') #{formatNumbers(numbers)}
-                            if result.winners > result.winningNumbers.length
-                              p(className='font-mono text-2xs text-muted-foreground') +#{formatCount(result.winners - result.winningNumbers.length)} more
-                      span(className='hidden w-24 shrink-0 text-right font-sans font-[450] text-sm tabular-nums text-muted-foreground xl:inline') #{formatCount(result.tickets)}#{result.partial ? '+' : ''}
-                      span(className='hidden w-28 shrink-0 text-right font-sans font-[450] text-sm tabular-nums text-muted-foreground lg:inline') #{formatCredits(result.sales)}#{result.partial ? '+' : ''}
-                      span(className={cn('hidden w-28 shrink-0 text-right font-mono text-sm tabular-nums sm:inline', result.payout > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}) #{formatCredits(result.payout)}#{result.partial ? '+' : ''}
-                      div(className='w-28 shrink-0 text-right')
-                        span(className={cn(chipClass, STATUS_TONE[result.status])}) #{STATUS_LABEL[result.status]}
+                DataTable(
+                  ~ columns={RECENT_COLUMNS}
+                  ~ data={results}
+                  ~ title='Recent draws'
+                  ~ showHeader={false}
+                  ~ getRowId={(draw: DrawResult) => draw.drawId}
+                  ~ initialSorting={[{ id: 'draw', desc: true }]}
+                  ~ urlKeyPrefix='recent-draws-'
+                  ~ rowClassName='normal-case tabular-nums'
+                  ~ viewportClassName={viewportClass}
+                  ~ emptyTitle='No results yet'
+                  ~ emptyDescription='No draw result has been imported yet.'
+                  ~ )
+            TabPanelContent(value='upcoming')
+              if upcoming === undefined
+                LoadingDraws(label='Reading upcoming draws…')
+              else
+                DataTable(
+                  ~ columns={UPCOMING_COLUMNS}
+                  ~ data={upcoming}
+                  ~ title='Upcoming draws'
+                  ~ showHeader={false}
+                  ~ getRowId={(draw: UpcomingDraw) => draw.game}
+                  ~ initialSorting={[{ id: 'draw', desc: false }]}
+                  ~ urlKeyPrefix='upcoming-draws-'
+                  ~ rowClassName='normal-case tabular-nums'
+                  ~ viewportClassName={viewportClass}
+                  ~ emptyTitle='No upcoming draws'
+                  ~ emptyDescription='No game is on sale, so no draw is coming up.'
+                  ~ )
 
     div(aria-hidden={true} className='h-20 w-full')

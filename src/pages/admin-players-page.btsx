@@ -31,9 +31,9 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
       ~ title='Players'
       ~ description='Everyone who has chosen one of your houses to play against, and what they hold there.'
       ~ )
-      if houses !== undefined
-        div(className='flex items-center gap-2 rounded-full border border-border/50 px-3 py-1.5')
-          span(className={headClass}) #{formatCount(playerCount)} #{playerCount === 1 ? 'player' : 'players'}
+      // if houses !== undefined
+      //   div(className='flex items-center gap-2 rounded-full border border-border/50 px-3 py-1.5')
+      //     span(className={headClass}) #{formatCount(playerCount)} #{playerCount === 1 ? 'player' : 'players'}
 
     div(className='overview-sections')
       if !isSignedIn

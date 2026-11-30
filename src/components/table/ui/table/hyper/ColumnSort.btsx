@@ -45,4 +45,4 @@ fragment
         Icon(name={sorted === 'asc' ? 'sort-ascending' : sorted === 'desc' ? 'sort-descending' : 'sort-caret'} className={cn('size-3', sortIcon[sorted || 'false'].className)})
 
     else
-      | #{flexRender(header.column.columnDef.header, header.getContext())}
+      div(className='min-w-0 truncate') #{flexRender(header.column.columnDef.header, header.getContext())}
