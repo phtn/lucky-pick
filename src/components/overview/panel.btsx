@@ -25,7 +25,7 @@ setup
 
 section(className={cn('overview-panel', bare && 'overview-panel--bare', className)})
   div(className='overview-panel-heading')
-    h2(className='min-w-0 font-sans text-lg font-[450] tracking-tight text-foreground')
+    h2(className='min-w-0 font-sans text-lg font-[450] tracking-tight text-foreground px-2')
       if collapsible
         button(type='button' className='overview-panel-toggle' aria-expanded={isOpen} aria-controls={contentId} onClick={() => setExpanded((value) => !value)})
           span #{title}

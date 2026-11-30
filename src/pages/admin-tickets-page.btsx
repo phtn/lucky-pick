@@ -1,6 +1,11 @@
 import { Link } from '@octanejs/tanstack-router'
-import { useState } from 'octane'
+import { NuqsAdapter } from '@octanejs/nuqs/adapters/react'
+import { sortFn_basic, sortFn_text, type ColumnDef } from '@octanejs/tanstack-table'
+import { createElement, useMemo, useState } from 'octane'
 import { Masthead, Panel } from '@/components/overview'
+import DataTable from '@/components/table/ui/table/DataTable.btsx'
+import { createHeader } from '@/components/table/ui/table/hyper/create-header'
+import type { features } from '@/components/table/ui/table/hyper/features'
 import DropdownMenu, { DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.btsx'
 import { useConvexQuery } from '@/hooks/use-convex-query'
 import { adminPlayerPath } from '@/lib/admin/console-paths'
@@ -15,6 +20,7 @@ import { api } from '../../convex/_generated/api'
 
 module
   type HouseTicket = FunctionReturnType<typeof api.tickets.q.atMyHouses>[number]['tickets'][number]
+  type TicketRow = HouseTicket & { playerPath: string }
 
   const blankClass = 'rounded-lg border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground'
   const headClass = 'font-mono text-2xs uppercase tracking-[0.14em] text-muted-foreground'
@@ -30,6 +36,50 @@ module
   const formatCredits = (value: number) => `₱${value.toLocaleString('en-US')}`
   const formatNumbers = (numbers: readonly number[]) => numbers.join(' · ')
 
+  const TICKET_COLUMNS: Array<ColumnDef<typeof features, TicketRow>> = [
+    {
+      id: 'player', header: createHeader('Player'), accessorFn: (ticket) => ticket.playerName,
+      cell: ({ row }) => createElement(TicketPlayer, { ticket: row.original }),
+      sortFn: sortFn_text, size: 180
+    },
+    {
+      id: 'numbers', header: createHeader('Numbers'), accessorFn: (ticket) => formatNumbers(ticket.numbers),
+      sortFn: sortFn_text, size: 160
+    },
+    {
+      id: 'game', header: createHeader('Game'), accessorFn: (ticket) => GAMES[ticket.game].name,
+      sortFn: sortFn_text, size: 180
+    },
+    {
+      id: 'draw', header: createHeader('Draw date'),
+      accessorFn: (ticket) => ticket.drawDate ? `${ticket.drawDate} ${ticket.drawTime ?? ''}` : undefined,
+      cell: ({ row }) => formatDraw(row.original.drawDate, row.original.drawTime),
+      sortFn: sortFn_basic, sortUndefined: 'last', size: 210
+    },
+    {
+      id: 'status', header: createHeader('Status'), accessorFn: (ticket) => ticket.status,
+      cell: ({ row }) => createElement('span', { className: cn(chipClass, STATUS_TONE[row.original.status]) }, row.original.status),
+      sortFn: sortFn_text, size: 110
+    },
+    {
+      id: 'stake', header: createHeader('Stake'), accessorFn: (ticket) => ticket.cost,
+      cell: ({ row }) => formatCredits(row.original.cost),
+      sortFn: sortFn_basic, size: 100
+    },
+    {
+      id: 'payout', header: createHeader('Payout'), accessorFn: (ticket) => ticket.cost * 360,
+      cell: ({ row, getValue }) => createElement('span', {
+        className: row.original.prizeWon ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'
+      }, formatCredits(getValue<number>())),
+      sortFn: sortFn_basic, size: 112
+    },
+    {
+      id: 'bought', header: createHeader('Bought'), accessorFn: (ticket) => ticket.createdAt,
+      cell: ({ row }) => formatRelativeTime(row.original.createdAt, Date.now()),
+      sortFn: sortFn_basic, enableGlobalFilter: false, size: 120
+    }
+  ]
+
   interface FilterOption {
     value: string
     label: string
@@ -40,6 +90,20 @@ module
   const ALL_OPTION: FilterOption = { value: ALL, label: 'All' }
   /** Stands in for a ticket bought before draws were recorded on tickets. */
   const NO_DRAW = 'none'
+
+component TicketPlayer
+  props { ticket }: { ticket: TicketRow }
+  Link(
+    ~ to={ticket.playerPath}
+    ~ aria-label={`Open ${ticket.playerName}`}
+    ~ className='flex min-w-0 items-center gap-2 rounded-sm pr-2 font-sans text-foreground outline-offset-0 transition-colors hover:bg-foreground/5 focus-visible:-outline-offset-2'
+    ~ )
+    if ticket.playerImageUrl
+      img(src={ticket.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-6 shrink-0 rounded-full border object-cover')
+    else
+      div(className='grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground')
+        Icon(name='person' size={14})
+    span(className='truncate') #{ticket.playerName}
 
 // One filter: a pill that names what is selected and opens a menu of every
 // value the table holds, led by "All".
@@ -71,7 +135,6 @@ setup
   // it lists the tickets of the houses they are the linked contact of, and
   // nothing for anyone else.
   const houses = useConvexQuery(api.tickets.q.atMyHouses, {}, { enabled: isSignedIn })
-  const now = Date.now()
 
   // The options are whatever the table holds, so a filter can never be set to
   // something that would empty the page on its own.
@@ -101,14 +164,15 @@ setup
   const drawFilter = drawOptions.some((option) => option.value === selectedDraw) ? selectedDraw : ALL
   const isFiltered = gameFilter !== ALL || drawFilter !== ALL
 
-  const visibleHouses = (houses ?? []).map((house) => ({
+  const visibleHouses = useMemo(() => (houses ?? []).map((house) => ({
     ...house,
-    tickets: house.tickets.filter(
-      (ticket) =>
+    tickets: house.tickets
+      .filter((ticket) =>
         (gameFilter === ALL || ticket.game === gameFilter) &&
         (drawFilter === ALL || (ticket.drawDate ?? NO_DRAW) === drawFilter)
-    )
-  }))
+      )
+      .map((ticket) => ({ ...ticket, playerPath: adminPlayerPath(hostname, house.accountId, ticket.userId) }))
+  })), [houses, gameFilter, drawFilter, hostname])
 
   // What the tickets on screen cost, so the figure follows the filters. Every
   // ticket counts, whatever its status: a sale is a sale once it is bought.
@@ -118,7 +182,7 @@ setup
   const totalSales = visibleTickets.reduce((total, ticket) => total + ticket.cost, 0)
   const isSalesPartial = visibleHouses.some((house) => house.truncated)
 
-section(className='relative overview-page px-4 pb-16 md:px-6')
+section(className='relative overview-page px-4 pb-16 md:px-0')
   div(className='overview-content')
     Masthead(
       ~ title='Tickets'
@@ -142,54 +206,27 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
       elseif houses.length === 0
         p(className={blankClass}) You are not the contact of a confirmed or active house, so there are no tickets to list.
       else
-        each house in visibleHouses key house.accountId
-          Panel(
-            ~ title={house.name}
-            ~ collapsible={false}
-            ~ meta={`${formatCount(house.tickets.length)}${house.truncated ? '+' : ''} ${house.tickets.length === 1 ? 'ticket' : 'tickets'}`}
-            ~ )
-            if house.tickets.length === 0
-              p(className={blankClass}) #{isFiltered ? 'No ticket at this house matches these filters.' : 'Nobody has bought a ticket at this house yet.'}
-            else
-              fragment
-                // Each header cell repeats the width and breakpoint of the cell
-                // below it, so the two must change together.
-                div(className='flex items-center gap-x-4 pb-2')
-                  span(className={cn(headClass, 'w-28')}) Player
-                  span(className={cn(headClass, 'w-32 shrink-0 text-center')}) Numbers
-                  span(className={cn(headClass, 'hidden w-28 text-center shrink-0 lg:inline')}) Game
-                  span(className={cn(headClass, 'hidden w-36 shrink-0 lg:inline')}) Draw Date
-                  span(className={cn(headClass, 'w-28 shrink-0 text-center')}) Status
-                  span(className={cn(headClass, 'w-28 shrink-0 text-center')}) Stake
-                  span(className={cn(headClass, 'hidden w-28 shrink-0 text-right sm:inline')}) Payout
-                  span(className={cn(headClass, 'hidden w-24 shrink-0 text-right xl:inline')}) Bought
-                ul(className='overview-feed')
-                  each ticket in house.tickets key ticket.ticketId
-                    li(className='flex items-center w- gap-x-1')
-                      Link(
-                        ~ to={adminPlayerPath(hostname, house.accountId, ticket.userId)}
-                        ~ aria-label={`Open ${ticket.playerName}`}
-                        ~ className='flex items-center w-28 gap-2 transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                        ~ )
-                        if ticket.playerImageUrl
-                          img(src={ticket.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-6 shrink-0 rounded-full border object-cover')
-                        else
-                          div(className='grid size-6 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground')
-                            Icon(name='person' size={14})
-                        p(className='truncate text-sm text-foreground') #{ticket.playerName}
-                      span(className='hidden w-32 shrink-0 truncate font-sans font-[450] text-base tabular-nums text-foreground md:inline') #{formatNumbers(ticket.numbers)}
-                      div(className='hidden w-28 min-w-0 shrink-0 lg:block')
-                        p(className='truncate text-sm text-muted-foreground') #{GAMES[ticket.game].name}
-                      div(className='hidden w-36 min-w-0 shrink-0 lg:block')
-                        p(className='truncate font-mono text-sm text-muted-foreground') #{formatDraw(ticket.drawDate, ticket.drawTime)}
-                      div(className='w-28 shrink-0 font-mono text-right')
-                        span(className={cn(chipClass, STATUS_TONE[ticket.status])}) #{ticket.status}
-                      span(className='w-28 shrink-0 text-right font-sans font-[450] text-sm tabular-nums text-muted-foreground') #{formatCredits(ticket.cost)}
-                      // A prize is unknown until the draw has run, so a pending
-                      // ticket shows none rather than a zero it has not earned.
-                      span(className={cn('hidden w-28 shrink-0 text-right font-mono text-sm tabular-nums sm:inline', ticket.prizeWon ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}) #{`${formatCredits(ticket.cost * 360)}`}
-                      span(className='hidden w-24 shrink-0 text-right font-mono text-sm tabular-nums text-muted-foreground xl:inline') #{formatRelativeTime(ticket.createdAt, now)}
-                if house.truncated
-                  p(className='mt-4 text-xs text-muted-foreground') #{isFiltered ? 'Filtered from the newest tickets of this house; older ones are not loaded.' : `Showing the newest ${formatCount(house.tickets.length)} tickets of this house.`}
+        NuqsAdapter
+          each house in visibleHouses key house.accountId
+            Panel(
+              ~ title={house.name}
+              ~ collapsible={false}
+              ~ meta={`${formatCount(house.tickets.length)}${house.truncated ? '+' : ''} ${house.tickets.length === 1 ? 'ticket' : 'tickets'}`}
+              ~ )
+              DataTable(
+                ~ columns={TICKET_COLUMNS}
+                ~ data={house.tickets}
+                ~ title={`${house.name} tickets`}
+                ~ showHeader={false}
+                ~ getRowId={(ticket: TicketRow) => ticket.ticketId}
+                ~ initialSorting={[{ id: 'bought', desc: true }]}
+                ~ urlKeyPrefix={`tickets-${house.accountId}-`}
+                ~ rowClassName='normal-case tabular-nums'
+                ~ viewportClassName='max-h-[min(65dvh,36rem)] w-full'
+                ~ emptyTitle={isFiltered ? 'No matching tickets' : 'No tickets yet'}
+                ~ emptyDescription={isFiltered ? 'No ticket at this house matches the selected game and draw.' : 'Nobody has bought a ticket at this house yet.'}
+                ~ )
+              if house.truncated
+                p(className='mt-4 text-xs text-muted-foreground') #{isFiltered ? 'Filtered from the newest tickets of this house; older ones are not loaded.' : `Showing the newest ${formatCount(house.tickets.length)} tickets of this house.`}
 
     div(aria-hidden={true} className='h-20 w-full')
