@@ -1,4 +1,5 @@
 import { v } from 'convex/values'
+import type { Doc, Id } from '../_generated/dataModel'
 import { type MutationCtx, type QueryCtx, query } from '../_generated/server'
 import schema from '../schema'
 
@@ -24,6 +25,25 @@ export async function getUserByFirebaseUid(ctx: QueryCtx | MutationCtx, firebase
     .query('users')
     .withIndex('by_firebaseUid', (q) => q.eq('firebaseUid', firebaseUid))
     .unique()
+}
+
+export const playerDisplayFields = {
+  playerName: v.string(),
+  playerImageUrl: v.union(v.string(), v.null())
+}
+
+/** Reads each player's display details once per query, even across multiple tickets. */
+export function createPlayerDisplayReader(ctx: QueryCtx) {
+  const players = new Map<Id<'users'>, Promise<Doc<'users'> | null>>()
+  return async (userId: Id<'users'>) => {
+    const pending = players.get(userId) ?? ctx.db.get('users', userId)
+    players.set(userId, pending)
+    const player = await pending
+    return {
+      playerName: player?.nickname ?? player?.name ?? player?.preferredUsername ?? 'Player',
+      playerImageUrl: player?.imageUrl ?? null
+    }
+  }
 }
 
 /**

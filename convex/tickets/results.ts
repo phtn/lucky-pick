@@ -12,3 +12,15 @@ export async function findDrawResult(ctx: Pick<QueryCtx, 'db'>, game: Doc<'ticke
     .withIndex('by_game_and_date', (q) => q.eq('game', resultGame).eq('date', drawDate))
     .first()
 }
+
+export function createDrawNumbersReader(ctx: QueryCtx) {
+  const numbersByDraw = new Map<string, Promise<number[] | null>>()
+  return ({ game, drawDate }: Pick<Doc<'tickets'>, 'game' | 'drawDate'>) => {
+    if (!drawDate) return null
+    const key = `${game}:${drawDate}`
+    const numbers = numbersByDraw.get(key) ??
+      findDrawResult(ctx, game, drawDate).then((result) => result?.numbers ?? null)
+    numbersByDraw.set(key, numbers)
+    return numbers
+  }
+}

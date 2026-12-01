@@ -45,6 +45,7 @@ const adminPlayers = lazyPage(() => import('@/pages/admin-players-page.btsx'))
 const adminPlayer = lazyPage(() => import('@/pages/admin-player-page.btsx'))
 const adminTickets = lazyPage(() => import('@/pages/admin-tickets-page.btsx'))
 const adminResults = lazyPage(() => import('@/pages/admin-results-page.btsx'))
+const adminAccounting = lazyPage(() => import('@/pages/admin-accounting-page.btsx'))
 
 function createAdminRouteTree() {
   const rootRoute = createRootRoute({ component: adminShell })
@@ -81,7 +82,13 @@ function createAdminRouteTree() {
     component: adminResults
   })
 
-  return rootRoute.addChildren([overviewRoute, playersRoute, playerRoute, ticketsRoute, resultsRoute])
+  const accountingRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/accounting',
+    component: adminAccounting
+  })
+
+  return rootRoute.addChildren([overviewRoute, playersRoute, playerRoute, ticketsRoute, resultsRoute, accountingRoute])
 }
 
 function createAsgardRouteTree() {
@@ -246,6 +253,12 @@ function createAppRouteTree() {
     component: adminResults
   })
 
+  const adminAccountingRoute = createRoute({
+    getParentRoute: () => adminRoute,
+    path: 'accounting',
+    component: adminAccounting
+  })
+
   return rootRoute.addChildren([
     landingRoute,
     ticketsRoute,
@@ -254,7 +267,7 @@ function createAppRouteTree() {
     profileRoute,
     trxRoute,
     asgardRoute.addChildren([asgardIndexRoute, asgardAccountsRoute, asgardAccountRoute, asgardGamesRoute, asgardResultsRoute]),
-    adminRoute.addChildren([adminIndexRoute, adminPlayersRoute, adminPlayerRoute, adminTicketsRoute, adminResultsRoute])
+    adminRoute.addChildren([adminIndexRoute, adminPlayersRoute, adminPlayerRoute, adminTicketsRoute, adminResultsRoute, adminAccountingRoute])
   ])
 }
 

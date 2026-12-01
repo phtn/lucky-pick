@@ -82,6 +82,8 @@ test('prize rules match the board: jackpot tiers for six-number tickets, all-or-
 test('a new result settles every ticket in its draw, moving stakes and prizes through the ledger', async () => {
   vi.useFakeTimers()
   const { t, accountId, anaId } = await setup()
+  const playerImageUrl = 'https://example.com/ana.png'
+  await t.run((ctx) => ctx.db.patch(anaId, { nickname: 'Ana', imageUrl: playerImageUrl }))
   await buy(t, [[1, 2, 3, 4, 5, 6], [1, 2, 3, 20, 30, 40], [10, 20, 30, 40, 41, 42]])
   await buy(t, [[1, 2]], 2)
   const tickets = await t.withIdentity(ana).query(api.tickets.q.mine, {})
@@ -114,6 +116,42 @@ test('a new result settles every ticket in its draw, moving stakes and prizes th
   const prizes = 10_000 + consolation + pick2
   expect(await balances(t, accountId, anaId)).toEqual({ available: 900 + prizes, held: 0, earnings: 100 - prizes })
   expect(await t.run((ctx) => auditWallets(ctx))).toEqual({ total: 0, mismatched: [] })
+
+  const readEarnings = (cursor: string | null) => t.withIdentity(owner).query(api.ledger.q.houseWalletEntries, {
+    accountId, wallet: 'earnings', paginationOpts: { cursor, numItems: 1 }
+  })
+  const recentEarnings = await readEarnings(null)
+  expect(recentEarnings.isDone).toBe(false)
+  expect(recentEarnings.page).toMatchObject([
+    { kind: 'ticketCapture', bucket: 'available', amount: -pick2, balanceAfter: 100 - prizes }
+  ])
+  expect((await readEarnings(recentEarnings.continueCursor)).page).toMatchObject([
+    { kind: 'ticketCapture', bucket: 'available', amount: 25, balanceAfter: 100 - prizes + pick2 }
+  ])
+
+  const readPayouts = (cursor: string | null) => t.withIdentity(owner).query(api.ledger.q.houseWinnerPayouts, {
+    accountId, paginationOpts: { cursor, numItems: 1 }
+  })
+  const recentPayouts = await readPayouts(null)
+  expect(recentPayouts.isDone).toBe(false)
+  expect(recentPayouts.page).toMatchObject([
+    { kind: 'ticketCapture', bucket: 'available', amount: -pick2, balanceAfter: 100 - prizes, playerName: 'Ana', playerImageUrl }
+  ])
+  expect((await readPayouts(recentPayouts.continueCursor)).page).toMatchObject([
+    { kind: 'ticketCapture', bucket: 'available', amount: -consolation }
+  ])
+  await expect(t.withIdentity(ana).query(api.ledger.q.houseWinnerPayouts, {
+    accountId, paginationOpts: { cursor: null, numItems: 1 }
+  })).rejects.toThrow('Unauthorized.')
+
+  const floatArgs = { accountId, wallet: 'float', paginationOpts: { cursor: null, numItems: 25 } } as const
+  const float = await t.withIdentity(owner).query(api.ledger.q.houseWalletEntries, floatArgs)
+  expect(float.page.map(({ kind, amount, balanceAfter }) => [kind, amount, balanceAfter])).toEqual([
+    ['allocate', -1_000, 49_000],
+    ['mint', 50_000, 50_000]
+  ])
+  await expect(t.withIdentity(ana).query(api.ledger.q.houseWalletEntries, floatArgs)).rejects.toThrow('Unauthorized.')
+  await expect(t.query(api.ledger.q.houseWalletEntries, floatArgs)).rejects.toThrow('Unauthorized.')
 
   const movements = await t.withIdentity(ana).query(api.ledger.q.myLedgerHistory, {})
   expect(movements.map(({ kind, amount, balanceAfter }) => [kind, amount, balanceAfter])).toEqual([

@@ -25,7 +25,8 @@ module
     { to: '', label: 'Overview', icon: 'chart', exact: true },
     { to: '/players', label: 'Players', icon: 'person' },
     { to: '/tickets', label: 'Tickets', icon: 'ticket' },
-    { to: '/results', label: 'Results', icon: 'trophy' }
+    { to: '/results', label: 'Results', icon: 'trophy' },
+    { to: '/accounting', label: 'Accounting', icon: 'cash' }
   ]
 
   const toNavItems = (base: string): AdminNavItem[] =>

@@ -8,7 +8,7 @@ import { query } from '../_generated/server'
 import { getAccountBySlug, requireAccountManager } from '../accounts/helpers'
 import { isPlatformStaff } from '../lib/auth'
 import schema from '../schema'
-import { getUserByTokenIdentifier } from '../users/q'
+import { createPlayerDisplayReader, getUserByTokenIdentifier, playerDisplayFields } from '../users/q'
 import { ledgerKindSchema, MY_HISTORY_LIMIT, walletBucketSchema } from './d'
 import { findPartnerWallets, findUserWallet } from './wallets'
 
@@ -34,6 +34,18 @@ const historyEntryValidator = v.object({
 
 const walletMovementValidator = historyEntryValidator.omit('_id', 'bucket').extend({ _id: v.id('ledgerTransactions') })
 type WalletMovement = typeof walletMovementValidator.type
+type HistoryEntry = typeof historyEntryValidator.type
+type TransactionHeader = Pick<HistoryEntry, 'kind' | 'memo'>
+
+const historyEntry = (entry: Doc<'ledgerEntries'>, header: TransactionHeader): HistoryEntry => ({
+  _id: entry._id,
+  amount: entry.amount,
+  balanceAfter: entry.balanceAfter,
+  bucket: entry.bucket,
+  createdAt: entry.createdAt,
+  kind: header.kind,
+  memo: header.memo
+})
 
 /**
  * Joins each entry to the kind and memo of its transaction, keeping the order.
@@ -43,7 +55,7 @@ type WalletMovement = typeof walletMovementValidator.type
  * usually fewer.
  */
 const withTransactionHeaders = async (ctx: QueryCtx, entries: Doc<'ledgerEntries'>[]) => {
-  const headers = new Map<string, { kind: typeof ledgerKindSchema.type; memo: string | null }>()
+  const headers = new Map<string, TransactionHeader>()
   for (const entry of entries) {
     if (headers.has(entry.txnId)) continue
     const txn = await ctx.db.get('ledgerTransactions', entry.txnId)
@@ -53,19 +65,7 @@ const withTransactionHeaders = async (ctx: QueryCtx, entries: Doc<'ledgerEntries
 
   return entries.flatMap((entry) => {
     const header = headers.get(entry.txnId)
-    if (!header) return []
-
-    return [
-      {
-        _id: entry._id,
-        amount: entry.amount,
-        balanceAfter: entry.balanceAfter,
-        bucket: entry.bucket,
-        createdAt: entry.createdAt,
-        kind: header.kind,
-        memo: header.memo
-      }
-    ]
+    return header ? [historyEntry(entry, header)] : []
   })
 }
 
@@ -432,5 +432,72 @@ export const walletEntries = query({
       .withIndex('by_walletId_and_createdAt', (q) => q.eq('walletId', walletId))
       .order('desc')
       .paginate(paginationOpts)
+  }
+})
+
+const requireLedgerPageSize = (numItems: number) => {
+  if (!Number.isInteger(numItems) || numItems < 1 || numItems > FLOAT_HISTORY_LIMIT) {
+    throw new ConvexError('Invalid ledger page size.')
+  }
+}
+
+/** The entries for one of the caller’s house wallets, newest first. */
+export const houseWalletEntries = query({
+  args: {
+    accountId: v.id('accounts'),
+    wallet: v.union(v.literal('float'), v.literal('earnings')),
+    paginationOpts: paginationOptsValidator
+  },
+  returns: paginationResultValidator(historyEntryValidator),
+  handler: async (ctx, { accountId, wallet, paginationOpts }) => {
+    await requireAccountManager(ctx, accountId)
+    requireLedgerPageSize(paginationOpts.numItems)
+
+    const selected = (await findPartnerWallets(ctx, accountId))[wallet]
+    if (!selected) return { page: [], isDone: true, continueCursor: '' }
+    const entries = await ctx.db
+      .query('ledgerEntries')
+      .withIndex('by_walletId_and_createdAt', (q) => q.eq('walletId', selected._id))
+      .order('desc')
+      .paginate(paginationOpts)
+
+    return { ...entries, page: await withTransactionHeaders(ctx, entries.page) }
+  }
+})
+
+/** Posted winner debits from the house's Earnings wallet, newest settlement first. */
+export const houseWinnerPayouts = query({
+  args: { accountId: v.id('accounts'), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(historyEntryValidator.extend(playerDisplayFields)),
+  handler: async (ctx, { accountId, paginationOpts }) => {
+    await requireAccountManager(ctx, accountId)
+    requireLedgerPageSize(paginationOpts.numItems)
+
+    const { earnings } = await findPartnerWallets(ctx, accountId)
+    if (!earnings) return { page: [], isDone: true, continueCursor: '' }
+    const winners = await ctx.db
+      .query('tickets')
+      .withIndex('by_accountId_and_status_and_settledAt', (q) => q.eq('accountId', accountId).eq('status', 'won'))
+      .order('desc')
+      .paginate(paginationOpts)
+
+    const readPlayer = createPlayerDisplayReader(ctx)
+    const payouts = await Promise.all(winners.page.map(async (ticket) => {
+      const txn = await ctx.db
+        .query('ledgerTransactions')
+        .withIndex('by_idempotencyKey', (q) => q.eq('idempotencyKey', `ticket-settle:${ticket._id}`))
+        .unique()
+      if (!txn || txn.kind !== 'ticketCapture' || txn.accountId !== accountId) return null
+
+      const debit = await ctx.db
+        .query('ledgerEntries')
+        .withIndex('by_txnId', (q) => q.eq('txnId', txn._id))
+        .filter((q) => q.and(q.eq(q.field('walletId'), earnings._id), q.lt(q.field('amount'), 0)))
+        .first()
+      if (!debit) return null
+      return { ...historyEntry(debit, txn), ...await readPlayer(ticket.userId) }
+    }))
+
+    return { ...winners, page: payouts.filter((payout) => payout !== null) }
   }
 })

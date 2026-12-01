@@ -1,0 +1,159 @@
+import { useState } from 'octane'
+import { Masthead, StatTile } from '@/components/overview'
+import Button from '@/components/ui/button.btsx'
+import TabPanel, { TabPanelContent, TabPanelList, TabPanelTrigger } from '@/components/ui/tab-panel.btsx'
+import { useConvexQueryState } from '@/hooks/use-convex-query'
+import { canUseAccount } from '@/lib/accounts/accounts'
+import { LEDGER_KIND_LABEL } from '@/lib/asgard/account-detail'
+import { useFirebaseUser } from '@/lib/firebase/auth'
+import { Icon } from '@/lib/icons'
+import { cn } from '@/lib/utils'
+import type { FunctionArgs, FunctionReturnType } from 'convex/server'
+import { api } from '@@/convex/_generated/api'
+import type { Id } from '@@/convex/_generated/dataModel'
+
+module
+  type Wallet = FunctionArgs<typeof api.ledger.q.houseWalletEntries>['wallet']
+  type Entry = FunctionReturnType<typeof api.ledger.q.houseWalletEntries>['page'][number]
+
+  const PAGE_SIZE = 25
+  const blankClass = 'rounded-lg border border-dashed border-border/60 px-4 py-8 text-center text-sm text-muted-foreground'
+  const headClass = 'px-4 py-3 font-mono text-2xs font-normal uppercase tracking-[0.14em] whitespace-nowrap text-muted-foreground'
+  const amountClass = 'px-4 py-3 text-right whitespace-nowrap tabular-nums'
+  const positiveClass = 'text-emerald-700 dark:text-emerald-400'
+  const dateFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })
+
+  const formatCredits = (amount: number) => `${amount < 0 ? '−' : ''}${Math.abs(amount).toLocaleString('en-US')} CR`
+  const balance = (wallet: { available: number } | null) => wallet ? formatCredits(wallet.available) : '—'
+  const entryLabel = (entry: Entry) => entry.kind === 'ticketCapture'
+    ? entry.amount < 0 ? 'Winner payout' : 'Stake received'
+    : LEDGER_KIND_LABEL[entry.kind]
+
+component AccountingReadState
+  props { label, retry }: { label: string; retry?: () => void }
+  if retry
+    div(className={blankClass})
+      p(role='alert') #{label}
+      Button(type='button' variant='outline' size='sm' className='mt-3' onClick={retry}) Try again
+  else
+    div(className='flex items-center gap-2.5 py-6 text-sm text-muted-foreground' role='status')
+      Icon(name='spinner' size={15} className='motion-safe:animate-spin' aria-hidden='true')
+      p #{label}
+
+component WalletLedger
+  props { accountId, view }: { accountId: Id<'accounts'>; view: Wallet | 'payouts' }
+  setup
+    const [cursors, setCursors] = useState<(string | null)[]>([null])
+    const cursor = cursors.at(-1) ?? null
+    const payouts = view === 'payouts'
+    const args = { accountId, paginationOpts: { numItems: PAGE_SIZE, cursor } }
+    const reference = payouts ? api.ledger.q.houseWinnerPayouts : api.ledger.q.houseWalletEntries
+    const { value: entries, error, retry } = useConvexQueryState(reference, view === 'payouts' ? args : { ...args, wallet: view })
+    const label = payouts ? 'winner payouts' : 'wallet movements'
+
+  div(className='space-y-3')
+    if entries === undefined
+      AccountingReadState(label={error ? `Could not load ${label}.` : `Reading ${label}…`} retry={error ? retry : undefined})
+    elseif entries.page.length === 0
+      p(className={blankClass}) #{payouts ? entries.isDone && cursors.length === 1 ? 'No posted winner payouts yet.' : 'No posted winner payouts on this page.' : 'No movements in this wallet yet.'}
+    else
+      div(className='overflow-x-auto rounded-lg border border-border/70' role='region' aria-label={payouts ? 'Winner payouts' : 'Wallet movements'} tabIndex={0})
+        table(className='w-full border-collapse text-left text-sm')
+          thead(className='border-b border-border/70 bg-muted/40')
+            tr
+              th(scope='col' className={headClass}) Date (Manila)
+              th(scope='col' className={headClass}) Transaction
+              if payouts
+                th(scope='col' className={headClass}) Paid to
+              th(scope='col' className={headClass}) Bucket
+              if !payouts
+                th(scope='col' className={cn(headClass, 'text-right')}) Credit
+              th(scope='col' className={cn(headClass, 'text-right')}) Debit
+              th(scope='col' className={cn(headClass, 'text-right')}) Balance after
+          tbody(className='divide-y divide-border/60')
+            each entry in entries.page key entry._id
+              tr(className='hover:bg-muted/25')
+                td(className='px-4 py-3 whitespace-nowrap text-muted-foreground')
+                  time(dateTime={new Date(entry.createdAt).toISOString()}) #{dateFormat.format(entry.createdAt)}
+                td(className='min-w-40 px-4 py-3')
+                  p(className='font-medium text-foreground') #{entryLabel(entry)}
+                  if entry.memo
+                    p(className='mt-0.5 whitespace-normal break-words text-xs text-muted-foreground') #{entry.memo}
+                if payouts
+                  td(className='min-w-40 px-4 py-3')
+                    div(className='flex items-center gap-2.5')
+                      if 'playerImageUrl' in entry && entry.playerImageUrl
+                        img(src={entry.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-7 shrink-0 rounded-full border object-cover')
+                      else
+                        div(className='grid size-7 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground' aria-hidden='true')
+                          Icon(name='person' size={14})
+                      span(className='break-words font-medium text-foreground') #{'playerName' in entry ? entry.playerName : 'Player'}
+                td(className='px-4 py-3 capitalize text-muted-foreground') #{entry.bucket}
+                if !payouts
+                  td(className={cn(amountClass, entry.amount > 0 ? positiveClass : 'text-muted-foreground')}) #{entry.amount > 0 ? formatCredits(entry.amount) : '—'}
+                td(className={cn(amountClass, entry.amount < 0 ? 'text-destructive' : 'text-muted-foreground')}) #{entry.amount < 0 ? formatCredits(-entry.amount) : '—'}
+                td(className={cn(amountClass, 'font-medium', entry.balanceAfter < 0 ? 'text-destructive' : 'text-foreground')}) #{formatCredits(entry.balanceAfter)}
+
+    if cursors.length > 1 || (entries && !entries.isDone)
+      div(className='flex flex-wrap items-center justify-end gap-2')
+        span(className='mr-2 text-xs tabular-nums text-muted-foreground') Page #{cursors.length}
+        Button(type='button' size='sm' variant='outline' disabled={cursors.length === 1} onClick={() => setCursors(cursors.slice(0, -1))}) Previous
+        Button(type='button' size='sm' variant='outline' disabled={!entries || entries.isDone} onClick={() => entries && setCursors([...cursors, entries.continueCursor])}) Next
+
+component HouseAccounting
+  props { accountId }: { accountId: Id<'accounts'> }
+  setup
+    const { value: wallets, error, retry } = useConvexQueryState(api.ledger.q.partnerWallets, { accountId })
+
+  div(className='space-y-6')
+    if wallets === undefined
+      AccountingReadState(label={error ? 'Could not load wallet balances.' : 'Reading wallet balances…'} retry={error ? retry : undefined})
+    else
+      div(className='overview-stats grid sm:grid-cols-2')
+        StatTile(hero label='Earnings available' value={balance(wallets.earnings)} caption='Ticket stakes go in and winner payouts come out.')
+        StatTile(label='Float available' value={balance(wallets.float)} caption='Credits available to allocate to players.')
+
+    TabPanel(defaultValue='payouts' className='space-y-4')
+      TabPanelList(aria-label='Accounting transactions' activateOnFocus)
+        TabPanelTrigger(value='payouts') Winner payouts
+        TabPanelTrigger(value='earnings') Earnings
+        TabPanelTrigger(value='float') Float
+      TabPanelContent(value='payouts')
+        WalletLedger(accountId={accountId} view='payouts')
+      TabPanelContent(value='earnings')
+        WalletLedger(accountId={accountId} view='earnings')
+      TabPanelContent(value='float')
+        WalletLedger(accountId={accountId} view='float')
+
+setup
+  const { user, isLoading } = useFirebaseUser()
+  const isSignedIn = user !== null
+  const { value: houses, error: housesError, retry: retryHouses } = useConvexQueryState(api.accounts.q.myHouses, {}, { enabled: isSignedIn })
+  const [selectedId, setSelectedId] = useState('')
+  const usableHouses = houses?.filter((house) => canUseAccount(house.status)).sort((a, b) => a.name.localeCompare(b.name)) ?? []
+  const house = usableHouses.find((item) => item.accountId === selectedId) ?? usableHouses[0]
+
+section(className='relative overview-page px-4 pb-16 md:px-6')
+  div(className='overview-content')
+    Masthead(title='Accounting' eyebrow={usableHouses.length === 1 ? house?.name : undefined} description='House wallet balances and ledger history.')
+
+    div(className='overview-sections')
+      if !isSignedIn
+        p(className={blankClass}) #{isLoading ? 'Checking your session…' : 'Sign in as a banker to see your accounting.'}
+      elseif houses === undefined
+        AccountingReadState(label={housesError ? 'Could not load your houses.' : 'Reading your houses…'} retry={housesError ? retryHouses : undefined})
+      elseif !house
+        p(className={blankClass}) You are not the contact of a confirmed or active house.
+      else
+        div(className='space-y-5')
+          if usableHouses.length > 1
+            label(className='flex flex-wrap items-center gap-2 text-sm text-foreground')
+              span House
+              select(
+                ~ className='h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring'
+                ~ value={house.accountId}
+                ~ onChange={(event: Event) => setSelectedId((event.currentTarget as HTMLSelectElement).value)}
+                ~ )
+                each item in usableHouses key item.accountId
+                  option(value={item.accountId}) #{item.name}
+          HouseAccounting(key={house.accountId} accountId={house.accountId})

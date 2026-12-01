@@ -5,7 +5,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import { query, type QueryCtx } from '../_generated/server'
 import { betTypeSchema, gameIdSchema } from '../games/d'
 import { getGameByGameId, requireStaffIdentity } from '../games/helpers'
-import { getUserByTokenIdentifier } from '../users/q'
+import { createPlayerDisplayReader, getUserByTokenIdentifier, playerDisplayFields } from '../users/q'
 import {
   ASGARD_RESULT_WINNERS_LIMIT,
   ASGARD_RESULTS_PER_GAME,
@@ -19,7 +19,7 @@ import {
   nextDrawDate,
   ticketStatusSchema
 } from './d'
-import { findDrawResult } from './results'
+import { createDrawNumbersReader } from './results'
 import { readDrawSales } from './sales'
 
 const drawSalesFields = {
@@ -39,6 +39,7 @@ async function readBankerHouseIds(ctx: QueryCtx, tokenIdentifier: string) {
 }
 
 const RESULT_WINNERS_READ_LIMIT = 1_000
+const RECENT_WINNERS_LIMIT = 5
 
 /**
  * The caller's own tickets, newest purchase first, or their settled tickets
@@ -93,15 +94,7 @@ export const mine = query({
         .take(take)
     }
 
-    const numbersByDraw = new Map<string, Promise<number[] | null>>()
-    const readDrawnNumbers = (row: Doc<'tickets'>) => {
-      if (!row.drawDate) return null
-      const key = `${row.game}:${row.drawDate}`
-      const numbers = numbersByDraw.get(key) ??
-        findDrawResult(ctx, row.game, row.drawDate).then((result) => result?.numbers ?? null)
-      numbersByDraw.set(key, numbers)
-      return numbers
-    }
+    const readDrawnNumbers = createDrawNumbersReader(ctx)
 
     return await Promise.all(rows.map(async (row) => ({
       ticketId: row._id,
@@ -118,6 +111,54 @@ export const mine = query({
       ...(drawn ? { drawnNumbers: await readDrawnNumbers(row) } : {}),
       createdAt: row.createdAt
     })))
+  }
+})
+
+/** The newest winning tickets at the caller’s confirmed and active houses. */
+export const recentWinners = query({
+  args: {},
+  returns: v.array(v.object({
+    ticketId: v.id('tickets'),
+    ...playerDisplayFields,
+    game: gameIdSchema,
+    numbers: v.array(v.number()),
+    cost: v.number(),
+    prizeWon: v.union(v.number(), v.null()),
+    drawnNumbers: v.union(v.array(v.number()), v.null()),
+    drawDate: v.union(v.string(), v.null()),
+    drawTime: v.union(v.string(), v.null())
+  })),
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity()
+    if (!identity) throw new ConvexError('Unauthorized.')
+
+    const houseIds = await readBankerHouseIds(ctx, identity.tokenIdentifier)
+    const winners: Doc<'tickets'>[] = []
+    for (const accountId of houseIds) {
+      // A ticket beyond the first five at its own house cannot be in the overall five.
+      winners.push(...await ctx.db
+        .query('tickets')
+        .withIndex('by_accountId_and_status_and_drawDate', (q) => q.eq('accountId', accountId).eq('status', 'won'))
+        .order('desc')
+        .take(RECENT_WINNERS_LIMIT))
+    }
+
+    const readPlayer = createPlayerDisplayReader(ctx)
+    const readDrawnNumbers = createDrawNumbersReader(ctx)
+    return await Promise.all(winners
+      .sort((a, b) => (b.drawDate ?? '').localeCompare(a.drawDate ?? '') || b._creationTime - a._creationTime)
+      .slice(0, RECENT_WINNERS_LIMIT)
+      .map(async (ticket) => ({
+        ticketId: ticket._id,
+        ...await readPlayer(ticket.userId),
+        game: ticket.game,
+        numbers: ticket.numbers,
+        cost: ticket.cost,
+        prizeWon: ticket.prizeWon ?? null,
+        drawnNumbers: await readDrawnNumbers(ticket),
+        drawDate: ticket.drawDate ?? null,
+        drawTime: ticket.drawTime ?? null
+      })))
   }
 })
 
@@ -142,8 +183,7 @@ export const atMyHouses = query({
         v.object({
           ticketId: v.id('tickets'),
           userId: v.id('users'),
-          playerName: v.string(),
-          playerImageUrl: v.union(v.string(), v.null()),
+          ...playerDisplayFields,
           game: gameIdSchema,
           betType: betTypeSchema,
           numbers: v.array(v.number()),
@@ -169,12 +209,7 @@ export const atMyHouses = query({
       )
       .take(MY_TICKET_HOUSES_LIMIT)
 
-    // One player usually holds many of a house's tickets, so each is read once.
-    const players = new Map<Id<'users'>, Doc<'users'> | null>()
-    const readPlayer = async (userId: Id<'users'>) => {
-      if (!players.has(userId)) players.set(userId, await ctx.db.get('users', userId))
-      return players.get(userId) ?? null
-    }
+    const readPlayer = createPlayerDisplayReader(ctx)
 
     const houses = []
     for (const account of accounts) {
@@ -188,12 +223,10 @@ export const atMyHouses = query({
 
       const tickets = []
       for (const row of rows.slice(0, HOUSE_TICKETS_LIMIT)) {
-        const player = await readPlayer(row.userId)
         tickets.push({
           ticketId: row._id,
           userId: row.userId,
-          playerName: player?.nickname ?? player?.name ?? player?.preferredUsername ?? 'Player',
-          playerImageUrl: player?.imageUrl ?? null,
+          ...await readPlayer(row.userId),
           game: row.game,
           betType: row.betType,
           numbers: row.numbers,

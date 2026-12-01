@@ -2,6 +2,7 @@
 import { convexTest } from 'convex-test'
 import { expect, test, vi } from 'vitest'
 import { api, internal } from '../_generated/api'
+import type { Id } from '../_generated/dataModel'
 import { auditWallets } from '../ledger/audit'
 import { god, member } from '../lib/testIdentities'
 import schema from '../schema'
@@ -95,6 +96,64 @@ test('drawn tickets include wins and losses, ordered by draw date before the lim
   expect(await client.query(api.tickets.q.mine, { drawn: true, limit: 1 })).toMatchObject([{ ticketId: newerDraw }])
   expect(await client.query(api.tickets.q.mine, { limit: 1 })).toMatchObject([{ status: 'pending' }])
   expect(await t.withIdentity(ben).query(api.tickets.q.mine, { drawn: true })).toEqual([])
+})
+
+test('recentWinners merges the five newest winning tickets across the banker’s usable houses', async () => {
+  const { t, accountId, anaId } = await setup()
+  const secondHouse = await t.withIdentity(god).mutation(api.accounts.m.create, {
+    name: 'Casa Dos', primaryContact: { name: 'Owner', email: 'owner@example.com' }
+  })
+  const otherHouse = await t.withIdentity(god).mutation(api.accounts.m.create, {
+    name: 'Casa Tres', primaryContact: { name: 'Ben', email: 'ben@example.com' }
+  })
+  const imageUrl = 'https://example.com/ana.png'
+  const draws = await t.run(async (ctx) => {
+    const house = (await ctx.db.get(secondHouse))!
+    await ctx.db.patch(secondHouse, {
+      status: 'confirmed', primaryContact: { ...house.primaryContact, tokenIdentifier: owner.tokenIdentifier }
+    })
+    const other = (await ctx.db.get(otherHouse))!
+    await ctx.db.patch(otherHouse, {
+      status: 'active', primaryContact: { ...other.primaryContact, tokenIdentifier: ben.tokenIdentifier }
+    })
+    await ctx.db.patch(anaId, { nickname: 'Ana Picks', imageUrl })
+
+    const win = (accountId: Id<'accounts'>, drawDate: string, game: '6/42' | '6/45' = '6/42') => ctx.db.insert('tickets', {
+      userId: anaId, accountId, game, betType: 3, numbers: [1, 5, 8], cost: 25,
+      status: 'won', hits: 3, prizeWon: 9000, createdAt: 1, drawDate, drawTime: '21:00'
+    })
+    const newestAtFirst = await win(accountId, '2026-11-25')
+    const firstTie = await win(accountId, '2026-11-24')
+    const fifth = await win(accountId, '2026-11-23')
+    for (const date of ['2026-11-22', '2026-11-21', '2026-11-20']) await win(accountId, date)
+    const secondTie = await win(secondHouse, '2026-11-24')
+    const newest = await win(secondHouse, '2026-11-26', '6/45')
+    await win(otherHouse, '2026-11-30')
+    const lost = await win(accountId, '2026-11-29')
+    await ctx.db.patch(lost, { status: 'lost', prizeWon: undefined })
+
+    await ctx.db.insert('historicalResults', {
+      drawId: 'mega:2026-11-26', game: 'mega', date: '2026-11-26', time: '9PM', numbers: [8, 22, 5, 30, 1, 3],
+      rawNumbers: null, jackpotCents: 0, winners: 0, importedBy: 'test', importedAt: 0
+    })
+    return { newest, newestAtFirst, secondTie, firstTie, fifth }
+  })
+
+  const recent = () => t.withIdentity(owner).query(api.tickets.q.recentWinners, {})
+  const winners = await recent()
+  expect(winners.map((winner) => winner.ticketId)).toEqual([
+    draws.newest, draws.newestAtFirst, draws.secondTie, draws.firstTie, draws.fifth
+  ])
+  expect(winners[0]).toEqual({
+    ticketId: draws.newest, playerName: 'Ana Picks', playerImageUrl: imageUrl, game: '6/45', numbers: [1, 5, 8],
+    cost: 25, prizeWon: 9000, drawnNumbers: [8, 22, 5, 30, 1, 3], drawDate: '2026-11-26', drawTime: '21:00'
+  })
+  expect(winners[1]?.drawnNumbers).toBeNull()
+  expect(await t.withIdentity(ana).query(api.tickets.q.recentWinners, {})).toEqual([])
+  await expect(t.query(api.tickets.q.recentWinners, {})).rejects.toThrow('Unauthorized.')
+
+  await t.run((ctx) => ctx.db.patch(secondHouse, { status: 'suspended' }))
+  expect((await recent()).map((winner) => winner.drawDate)).toEqual(['2026-11-25', '2026-11-24', '2026-11-23', '2026-11-22', '2026-11-21'])
 })
 
 test('a retried purchase replays instead of buying twice', async () => {

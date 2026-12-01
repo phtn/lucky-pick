@@ -1,15 +1,16 @@
-import { useState } from 'octane'
+import { useId, useState } from 'octane'
 import { Link, useParams } from '@octanejs/tanstack-router'
-import { Masthead, Panel, StatTile } from '@/components/overview'
+import { Masthead, StatTile } from '@/components/overview'
 import Button from '@/components/ui/button.btsx'
 import Input from '@/components/ui/input.btsx'
+import TabPanel, { TabPanelContent, TabPanelList, TabPanelTrigger } from '@/components/ui/tab-panel.btsx'
 import { useConvexQuery } from '@/hooks/use-convex-query'
 import { adminPlayersPath } from '@/lib/admin/console-paths'
 import { formatLedgerAmount, formatLedgerLabel } from '@/lib/asgard/account-detail'
 import { convexClient } from '@/lib/convex-client'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { Icon } from '@/lib/icons'
-import { isTopupAmount } from '@/lib/money/credits'
+import { isTopupAmount, MAX_TOPUP_CREDITS } from '@/lib/money/credits'
 import { formatCount, formatRelativeTime } from '@/lib/overview/metrics'
 import { cn } from '@/lib/utils'
 import { api } from '../../convex/_generated/api'
@@ -58,18 +59,24 @@ setup
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<number | null>(null)
 
+  const formId = useId()
+  const amountId = `${formId}-amount`
+  const amountHintId = `${formId}-amount-hint`
+  const noteId = `${formId}-note`
   const amount = readCredits(amountText)
+  const validAmount = isTopupAmount(amount)
   const floatAvailable = player?.floatAvailable ?? 0
-  const amountInvalid = amountText.trim().length > 0 && !isTopupAmount(amount)
-  const overFloat = isTopupAmount(amount) && amount > floatAvailable
-  const canSend = !isSending && isTopupAmount(amount) && !overFloat && player?.isFrozen === false
+  const amountInvalid = amountText.trim().length > 0 && !validAmount
+  const overFloat = validAmount && amount > floatAvailable
+  const canSend = !isSending && validAmount && !overFloat && player?.isFrozen === false
+  const previewAmount = canSend ? amount : 0
   const now = Date.now()
 
   const amountHint = amountInvalid
-    ? 'Enter a whole number of credits, at least 1.'
+    ? `Enter a whole number from 1 to ${formatCredits(MAX_TOPUP_CREDITS)}.`
     : overFloat
-      ? `The house holds ${formatCredits(floatAvailable)}, so it cannot give that much.`
-      : `Taken from ${player?.houseName ?? 'the house'}’s wallet balance: ${formatCredits(floatAvailable)} available.`
+      ? `Only ${formatCredits(floatAvailable)} is available in the house wallet.`
+      : 'Whole credits only.'
 
   const send = async (event: Event) => {
     event.preventDefault()
@@ -128,49 +135,79 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
             StatTile(label='Held' value={formatCredits(player.held)} caption='Committed to open plays.')
             StatTile(label='Your house wallet' value={formatCredits(player.floatAvailable)} caption='What you can still give out.')
 
-          Panel(title='Add credits' collapsible={false} description='Give this player credits out of your house’s wallet balance. The amount leaves your balance and lands in theirs at once.')
-            if player.isFrozen
-              p(className={blankClass}) This player’s wallet is frozen, so credits cannot be added to it.
-            else
-              form(className='grid gap-3' onSubmit={send})
-                div(className='grid gap-3 md:grid-cols-[12rem_1fr]')
-                  label(className='grid gap-1.5')
-                    span(className={labelClass}) Credits
-                    Input(
-                      ~ inputMode='numeric'
-                      ~ autoComplete='off'
-                      ~ placeholder='500'
-                      ~ value={amountText}
-                      ~ aria-invalid={amountInvalid || overFloat}
-                      ~ onInput={(event: Event) => setAmountText(readInput(event))}
-                      ~ )
-                  label(className='grid gap-1.5')
-                    span(className={labelClass}) Note
-                    Input(
-                      ~ autoComplete='off'
-                      ~ placeholder='Optional, shown on the movement'
-                      ~ value={note}
-                      ~ onInput={(event: Event) => setNote(readInput(event))}
-                      ~ )
-                div(className='flex flex-wrap items-center justify-between gap-3')
-                  p(className={cn('font-mono text-2xs', amountInvalid || overFloat ? 'text-destructive' : 'text-muted-foreground')}) #{amountHint}
-                  Button(type='submit' size='sm' disabled={!canSend})
-                    span #{isSending ? 'Adding…' : 'Add credits'}
-                if error
-                  p(className='text-sm text-destructive' role='alert') #{error}
-                if sent !== null
-                  p(className={cn('text-sm', POSITIVE_TONE)} role='status') #{formatCredits(sent)} added to #{player.name}.
+          TabPanel(defaultValue='add-credits' className='space-y-4')
+            TabPanelList(aria-label='Player credits' activateOnFocus)
+              TabPanelTrigger(value='add-credits') Add credits
+              TabPanelTrigger(value='movements') Movements
 
-          Panel(title='Movements' collapsible={false} description='This player’s credits at your house, newest first.' meta={player.entries.length === 0 ? 'No movements' : `Newest ${formatCount(player.entries.length)}`})
-            if player.entries.length === 0
-              p(className={blankClass}) No credit has moved for this player at your house yet.
-            else
-              ul(className='overview-feed')
-                each entry in player.entries key entry._id
-                  li(className='flex flex-wrap items-center gap-x-3 gap-y-1')
-                    span(className='w-20 shrink-0 font-mono text-2xs text-muted-foreground') #{formatRelativeTime(entry.createdAt, now)}
-                    span(className='min-w-0 flex-1 truncate text-sm text-foreground') #{formatLedgerLabel(entry)}
-                    span(className={cn('w-24 shrink-0 text-right font-mono text-sm tabular-nums', entry.amount < 0 ? 'text-destructive' : POSITIVE_TONE)}) #{formatLedgerAmount(entry.amount)}
-                    span(className='hidden w-24 shrink-0 text-right font-mono text-2xs tabular-nums text-muted-foreground/70 md:inline') #{entry.balanceAfter.toLocaleString('en-US')}
+            TabPanelContent(value='add-credits')
+              if player.isFrozen
+                p(className={blankClass}) This player’s wallet is frozen, so credits cannot be added to it.
+              else
+                form(className='max-w-3xl overflow-hidden rounded-xl border border-border/70 bg-background' onSubmit={send})
+                  div(className='grid md:grid-cols-[minmax(0,1fr)_15rem]')
+                    div(className='grid min-w-0 gap-5 p-4 sm:p-6')
+                      div(className='grid gap-2')
+                        label(htmlFor={amountId} className='text-sm font-medium text-foreground') Credits to add
+                        div(className='relative')
+                          Input(
+                            ~ id={amountId}
+                            ~ className='h-14! rounded-lg! border bg-muted/30 pl-4! pr-12! text-2xl! font-medium tabular-nums focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive'
+                            ~ inputMode='numeric'
+                            ~ autoComplete='off'
+                            ~ placeholder='0'
+                            ~ value={amountText}
+                            ~ aria-invalid={amountInvalid || overFloat}
+                            ~ aria-describedby={amountHintId}
+                            ~ onInput={(event: Event) => setAmountText(readInput(event))}
+                            ~ )
+                          span(className='pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 font-mono text-xs text-muted-foreground' aria-hidden='true') CR
+                        p(id={amountHintId} aria-live='polite' className={cn('text-xs', amountInvalid || overFloat ? 'text-destructive' : 'text-muted-foreground')}) #{amountHint}
+                      div(className='grid gap-2')
+                        label(htmlFor={noteId} className='flex items-baseline gap-2 text-sm font-medium text-foreground')
+                          span Note
+                          span(className='text-xs font-normal text-muted-foreground') Optional
+                        Input(
+                          ~ id={noteId}
+                          ~ className='min-h-10 rounded-lg! border bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50'
+                          ~ autoComplete='off'
+                          ~ placeholder='Shown in Movements'
+                          ~ value={note}
+                          ~ onInput={(event: Event) => setNote(readInput(event))}
+                          ~ )
+
+                    aside(className='min-w-0 border-t border-border/70 bg-muted/30 p-4 sm:p-6 md:border-t-0 md:border-l')
+                      p(className={labelClass}) #{previewAmount > 0 ? 'Balances after transfer' : 'Current balances'}
+                      dl(className='mt-4 grid gap-3 text-sm tabular-nums')
+                        div(className='flex items-baseline justify-between gap-3 border-b border-border/60 pb-3')
+                          dt(className='text-muted-foreground') House wallet
+                          dd(className='text-right font-medium text-foreground') #{formatCredits(floatAvailable - previewAmount)}
+                        div(className='flex items-baseline justify-between gap-3')
+                          dt(className='text-muted-foreground') Player balance
+                          dd(className={cn('text-right font-medium', previewAmount > 0 ? POSITIVE_TONE : 'text-foreground')}) #{formatCredits(player.balance + previewAmount)}
+
+                  div(className='flex flex-col gap-3 border-t border-border/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-6')
+                    if error
+                      p(className='text-sm text-destructive sm:mr-auto' role='alert') #{error}
+                    if sent !== null
+                      p(className={cn('text-sm sm:mr-auto', POSITIVE_TONE)} role='status') #{formatCredits(sent)} added to #{player.name}.
+                    Button(type='submit' size='lg' className='h-10 min-w-32 px-4 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none' disabled={!canSend})
+                      if isSending
+                        Icon(name='spinner' size={14} className='motion-safe:animate-spin' aria-hidden='true')
+                      span #{isSending ? 'Adding credits…' : previewAmount > 0 ? `Add ${formatCredits(previewAmount)}` : 'Add credits'}
+
+            TabPanelContent(value='movements')
+              if player.entries.length === 0
+                p(className={blankClass}) No credit has moved for this player at your house yet.
+              else
+                div
+                  div(className='flex flex-wrap items-center justify-between gap-2')
+                  ul(className='overview-feed')
+                    each entry in player.entries key entry._id
+                      li(className='flex flex-wrap items-center gap-x-3 gap-y-1')
+                        span(className='w-20 shrink-0 font-mono text-2xs text-muted-foreground') #{formatRelativeTime(entry.createdAt, now)}
+                        span(className='min-w-0 flex-1 truncate text-sm text-foreground') #{formatLedgerLabel(entry)}
+                        span(className={cn('w-24 shrink-0 text-right font-mono text-sm tabular-nums', entry.amount < 0 ? 'text-destructive' : POSITIVE_TONE)}) #{formatLedgerAmount(entry.amount)}
+                        span(className='hidden w-24 shrink-0 text-right font-mono text-2xs tabular-nums text-muted-foreground/70 md:inline') #{entry.balanceAfter.toLocaleString('en-US')}
 
     div(aria-hidden={true} className='h-20 w-full')

@@ -1,5 +1,5 @@
-import { Masthead, StatTile } from '@/components/overview'
-import { useConvexQuery } from '@/hooks/use-convex-query'
+import { Masthead, Panel, StatTile } from '@/components/overview'
+import { useConvexQuery, useConvexQueryState } from '@/hooks/use-convex-query'
 import { useUpcomingDraws } from '@/hooks/use-upcoming-draws'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { GAMES } from '@/lib/games'
@@ -26,6 +26,7 @@ setup
   const isSignedIn = user !== null
   const { draws: upcoming, hour } = useUpcomingDraws(isSignedIn)
   const overview = useConvexQuery(api.ledger.q.myHouseOverview, { dayStart: startOfManilaDay(hour) }, { enabled: isSignedIn })
+  const { value: winners, error: winnersError, retry: retryWinners } = useConvexQueryState(api.tickets.q.recentWinners, {}, { enabled: isSignedIn })
   const nextDraw = upcoming?.[0]
   const drawCaption = nextDraw
     ? `Next draw · ${GAMES[nextDraw.game].name} · ${formatDraw(nextDraw.drawDate, nextDraw.drawTime)}`
@@ -80,8 +81,52 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
                     ~ value={`${formatCredits(total.sales)}${partialMark(total.partial)}`}
                     ~ caption={`${formatCount(total.tickets)}${partialMark(total.partial)} ${total.tickets === 1 && !total.partial ? 'ticket' : 'tickets'} sold`}
                     ~ )
-            p(className='text-xs text-muted-foreground') Manila time · Week starts Monday
           if overview.housesPartial || overview.creditsPartial || overview.playersPartial || Object.values(overview.sales).some((total) => total.partial)
             p(className='text-xs text-muted-foreground') Figures marked with + are minimums.
 
+          Panel(title='Recent winners' collapsible={false})
+            if winners === undefined && winnersError
+              div(className={blankClass})
+                p(role='alert') Could not load recent winners.
+                button(type='button' onClick={retryWinners} className='mt-3 rounded-sm px-2 py-1 text-foreground underline underline-offset-4') Try again
+            elseif winners === undefined
+              div(className='flex items-center gap-3 py-6' role='status')
+                Icon(name='spinner' size={16} className='animate-spin text-muted-foreground' aria-hidden='true')
+                p(className='text-sm text-muted-foreground') Reading recent winners…
+            elseif winners.length === 0
+              p(className={blankClass}) No winning tickets yet.
+            else
+              ol(className='overview-feed')
+                each winner in winners key winner.ticketId
+                  li(className='grid min-w-0 items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_auto]')
+                    div(className='flex min-w-0 items-center gap-3')
+                      if winner.playerImageUrl
+                        img(src={winner.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-10 shrink-0 rounded-full border object-cover')
+                      else
+                        div(className='grid size-10 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground' aria-hidden='true')
+                          Icon(name='person' size={16})
+                      div(className='min-w-0')
+                        p(className='break-words text-sm font-medium text-foreground') #{winner.playerName}
+                        p(className='text-xs text-muted-foreground') #{GAMES[winner.game].name}
+                        if winner.drawDate
+                          time(dateTime={winner.drawDate} title={winner.drawDate} className='text-xs text-muted-foreground') #{formatDraw(winner.drawDate, winner.drawTime)}
+                        else
+                          p(className='text-xs text-muted-foreground') Draw date unavailable
+
+                    dl(className='grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1')
+                      dt(className={headClass}) Picks
+                      dd(className='font-mono text-sm tabular-nums text-foreground') #{winner.numbers.join(' · ')}
+                      dt(className={headClass}) Draw result
+                      dd(className='font-mono text-sm tabular-nums text-muted-foreground') #{winner.drawnNumbers?.length ? winner.drawnNumbers.join(' · ') : 'Unavailable'}
+
+                    dl(className='flex flex-wrap gap-x-5 gap-y-2 tabular-nums lg:text-right')
+                      div
+                        dt(className={headClass}) Stake
+                        dd(className='text-sm text-foreground') #{formatCredits(winner.cost)}
+                      div
+                        dt(className={headClass}) Payout
+                        dd(className='text-sm font-medium text-emerald-700 dark:text-emerald-400') #{winner.prizeWon === null ? '—' : formatCredits(winner.prizeWon)}
+
+
     div(aria-hidden={true} className='h-20 w-full')
+    p(className='text-xs text-muted-foreground') Manila time · Week starts Monday
