@@ -34,10 +34,7 @@ export const MY_TICKET_HOUSES_LIMIT = 50
 
 /** Draw results `recentResults` returns. */
 export const RECENT_RESULTS_LIMIT = 10
-/** Houses it reads tickets for, and tickets per house per draw: together they bound what one read touches. */
-export const RESULT_HOUSES_LIMIT = 5
-export const RESULT_TICKETS_LIMIT = 200
-/** Winning tickets whose numbers `recentResults` carries per draw; `winners` still counts them all. */
+/** Winning ticket details carried per result. */
 export const RESULT_WINNING_NUMBERS_LIMIT = 10
 
 /** Draws per game the console's results page lists. */
@@ -87,6 +84,8 @@ export const ticketFields = {
    * `HH:mm`. Written with `drawDate`, so a ticket has both or neither.
    */
   drawTime: v.optional(v.string()),
+  /** Present once the purchase has been included in its draw's sales totals. */
+  salesCounted: v.optional(v.literal(true)),
   /** When the draw settled it. Absent while pending. */
   settledAt: v.optional(v.number())
 }

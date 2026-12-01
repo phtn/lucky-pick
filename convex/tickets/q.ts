@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values'
 import { canUseAccount } from '../../src/lib/accounts/accounts'
 import { GAMES } from '../../src/lib/games'
 import type { Doc, Id } from '../_generated/dataModel'
-import { query } from '../_generated/server'
+import { query, type QueryCtx } from '../_generated/server'
 import { betTypeSchema, gameIdSchema } from '../games/d'
 import { getGameByGameId, requireStaffIdentity } from '../games/helpers'
 import { getUserByTokenIdentifier } from '../users/q'
@@ -15,13 +15,30 @@ import {
   MY_TICKETS_LIMIT,
   RECENT_RESULTS_LIMIT,
   RESULT_GAME_IDS,
-  RESULT_HOUSES_LIMIT,
-  RESULT_TICKETS_LIMIT,
   RESULT_WINNING_NUMBERS_LIMIT,
   nextDrawDate,
   ticketStatusSchema
 } from './d'
 import { findDrawResult } from './results'
+import { readDrawSales } from './sales'
+
+const drawSalesFields = {
+  /** Null while older tickets for this draw are being counted. */
+  tickets: v.union(v.number(), v.null()),
+  sales: v.union(v.number(), v.null())
+}
+
+async function readBankerHouseIds(ctx: QueryCtx, tokenIdentifier: string) {
+  const accountIds: Id<'accounts'>[] = []
+  for await (const account of ctx.db
+    .query('accounts')
+    .withIndex('by_primaryContact_tokenIdentifier', (q) => q.eq('primaryContact.tokenIdentifier', tokenIdentifier))) {
+    if (canUseAccount(account.status)) accountIds.push(account._id)
+  }
+  return accountIds
+}
+
+const RESULT_WINNERS_READ_LIMIT = 1_000
 
 /**
  * The caller's own tickets, newest purchase first, or their settled tickets
@@ -222,10 +239,7 @@ export const recentResults = query({
       time: v.union(v.string(), v.null()),
       /** The drawn numbers, or `null` for a result imported without them. */
       numbers: v.union(v.array(v.number()), v.null()),
-      /** Tickets entered in this draw at the caller's houses. */
-      tickets: v.number(),
-      /** What those tickets cost in all, in whole credits. */
-      sales: v.number(),
+      ...drawSalesFields,
       /** How many of those won. */
       winners: v.number(),
       /** The numbers on the winning tickets, one array each; capped, so it can be shorter than `winners`. */
@@ -234,7 +248,7 @@ export const recentResults = query({
       payout: v.number(),
       /** `none`: no tickets. `pending`: some still unsettled. `settled`: all won or lost. */
       status: v.union(v.literal('none'), v.literal('pending'), v.literal('settled')),
-      /** True when a house holds more tickets on this draw than were counted. */
+      /** True when more winners exist than were read for winners and payout. */
       partial: v.boolean()
     })
   ),
@@ -257,38 +271,30 @@ export const recentResults = query({
     }
     newest.sort((a, b) => b.row.date.localeCompare(a.row.date) || a.game.localeCompare(b.game))
 
-    const accounts = await ctx.db
-      .query('accounts')
-      .withIndex('by_primaryContact_tokenIdentifier', (q) =>
-        q.eq('primaryContact.tokenIdentifier', identity.tokenIdentifier)
-      )
-      .take(RESULT_HOUSES_LIMIT)
-    const houses = accounts.filter((account) => canUseAccount(account.status))
+    const houseIds = await readBankerHouseIds(ctx, identity.tokenIdentifier)
 
     const results = []
     for (const { row, game } of newest.slice(0, RECENT_RESULTS_LIMIT)) {
-      let tickets = 0
-      let sales = 0
+      const totals = await readDrawSales(ctx, houseIds, game, row.date)
       let winners = 0
       const winningNumbers: number[][] = []
       let payout = 0
-      let pending = 0
+      let pending = false
       let partial = false
 
-      for (const house of houses) {
-        const held = await ctx.db
-          .query('tickets')
-          .withIndex('by_accountId_and_game_and_drawDate', (q) =>
-            q.eq('accountId', house._id).eq('game', game).eq('drawDate', row.date)
-          )
-          .take(RESULT_TICKETS_LIMIT + 1)
-        if (held.length > RESULT_TICKETS_LIMIT) partial = true
+      if (totals?.tickets !== 0) {
+        for (const accountId of houseIds) {
+          const byStatus = (status: 'pending' | 'won') => ctx.db
+            .query('tickets')
+            .withIndex('by_accountId_and_game_and_drawDate_and_status', (q) =>
+              q.eq('accountId', accountId).eq('game', game).eq('drawDate', row.date).eq('status', status)
+            )
+          if (!pending) pending = (await byStatus('pending').first()) !== null
+          const winnersRemaining = RESULT_WINNERS_READ_LIMIT - winners
+          const won = await byStatus('won').take(winnersRemaining + 1)
+          if (won.length > winnersRemaining) partial = true
 
-        for (const ticket of held.slice(0, RESULT_TICKETS_LIMIT)) {
-          tickets += 1
-          sales += ticket.cost
-          if (ticket.status === 'pending') pending += 1
-          if (ticket.status === 'won') {
+          for (const ticket of won.slice(0, winnersRemaining)) {
             winners += 1
             if (winningNumbers.length < RESULT_WINNING_NUMBERS_LIMIT) winningNumbers.push(ticket.numbers)
             payout += ticket.prizeWon ?? 0
@@ -302,12 +308,12 @@ export const recentResults = query({
         date: row.date,
         time: row.time,
         numbers: row.numbers,
-        tickets,
-        sales,
+        tickets: totals?.tickets ?? null,
+        sales: totals?.sales ?? null,
         winners,
         winningNumbers,
         payout,
-        status: tickets === 0 ? ('none' as const) : pending > 0 ? ('pending' as const) : ('settled' as const),
+        status: totals?.tickets === 0 ? ('none' as const) : pending ? ('pending' as const) : ('settled' as const),
         partial
       })
     }
@@ -333,12 +339,7 @@ export const upcomingDraws = query({
       game: gameIdSchema,
       drawDate: v.string(),
       drawTime: v.string(),
-      /** Tickets entered in this draw at the caller's houses so far. */
-      tickets: v.number(),
-      /** What those tickets cost in all, in whole credits. */
-      sales: v.number(),
-      /** True when a house holds more tickets on this draw than were counted. */
-      partial: v.boolean()
+      ...drawSalesFields
     })
   ),
   handler: async (ctx, { now }) => {
@@ -346,13 +347,7 @@ export const upcomingDraws = query({
     if (!identity) throw new ConvexError('Unauthorized.')
     if (!Number.isFinite(now)) throw new ConvexError('This request is malformed. Reload and try again.')
 
-    const accounts = await ctx.db
-      .query('accounts')
-      .withIndex('by_primaryContact_tokenIdentifier', (q) =>
-        q.eq('primaryContact.tokenIdentifier', identity.tokenIdentifier)
-      )
-      .take(RESULT_HOUSES_LIMIT)
-    const houses = accounts.filter((account) => canUseAccount(account.status))
+    const houseIds = await readBankerHouseIds(ctx, identity.tokenIdentifier)
 
     const draws = []
     for (const game of Object.values(RESULT_GAME_IDS)) {
@@ -363,24 +358,8 @@ export const upcomingDraws = query({
       const drawDate = nextDrawDate(row?.drawDays ?? GAMES[game].drawDays, now)
       if (drawDate === null) continue
 
-      let tickets = 0
-      let sales = 0
-      let partial = false
-      for (const house of houses) {
-        const held = await ctx.db
-          .query('tickets')
-          .withIndex('by_accountId_and_game_and_drawDate', (q) =>
-            q.eq('accountId', house._id).eq('game', game).eq('drawDate', drawDate)
-          )
-          .take(RESULT_TICKETS_LIMIT + 1)
-        if (held.length > RESULT_TICKETS_LIMIT) partial = true
-        for (const ticket of held.slice(0, RESULT_TICKETS_LIMIT)) {
-          tickets += 1
-          sales += ticket.cost
-        }
-      }
-
-      draws.push({ game, drawDate, drawTime: DRAW_TIME, tickets, sales, partial })
+      const totals = await readDrawSales(ctx, houseIds, game, drawDate)
+      draws.push({ game, drawDate, drawTime: DRAW_TIME, tickets: totals?.tickets ?? null, sales: totals?.sales ?? null })
     }
 
     return draws.sort((a, b) => a.drawDate.localeCompare(b.drawDate) || a.game.localeCompare(b.game))

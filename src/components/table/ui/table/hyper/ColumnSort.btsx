@@ -13,6 +13,10 @@ module
 props { header, sorted }: Props
 
 setup
+  const definition = header.column.columnDef.header
+  const alignment = typeof definition === 'function' && 'headerAlign' in definition ? definition.headerAlign : 'left'
+  const alignRight = alignment === 'right'
+  const alignCenter = alignment === 'center'
   const handleSort = () => {
     if (!header.column.getCanSort()) return
     header.column.toggleSorting(undefined, false)
@@ -41,8 +45,11 @@ fragment
         ~ onClick={handleSort}
         ~ aria-label={`Sort by ${header.column.id}${sorted ? `, currently ${sorted === 'asc' ? 'ascending' : 'descending'}` : ''}`}
         ~ )
-        span(className='min-w-0 truncate') #{flexRender(header.column.columnDef.header, header.getContext())}
-        Icon(name={sorted === 'asc' ? 'sort-ascending' : sorted === 'desc' ? 'sort-descending' : 'sort-caret'} className={cn('size-3', sortIcon[sorted || 'false'].className)})
+        span(className={cn('min-w-0 truncate', (alignRight || alignCenter) && 'w-full')}) #{flexRender(definition, header.getContext())}
+        Icon(
+          ~ name={sortIcon[sorted || 'false'].icon}
+          ~ className={cn('size-3', alignRight && 'absolute left-1', alignCenter && 'absolute right-1', sortIcon[sorted || 'false'].className)}
+          ~ )
 
     else
-      div(className='min-w-0 truncate') #{flexRender(header.column.columnDef.header, header.getContext())}
+      div(className='w-full min-w-0 truncate') #{flexRender(definition, header.getContext())}

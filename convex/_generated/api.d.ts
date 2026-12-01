@@ -47,6 +47,7 @@ import type * as tickets_m from "../tickets/m.js";
 import type * as tickets_overview from "../tickets/overview.js";
 import type * as tickets_q from "../tickets/q.js";
 import type * as tickets_results from "../tickets/results.js";
+import type * as tickets_sales from "../tickets/sales.js";
 import type * as tickets_settle from "../tickets/settle.js";
 import type * as users_m from "../users/m.js";
 import type * as users_q from "../users/q.js";
@@ -99,6 +100,7 @@ declare const fullApi: ApiFromModules<{
   "tickets/overview": typeof tickets_overview;
   "tickets/q": typeof tickets_q;
   "tickets/results": typeof tickets_results;
+  "tickets/sales": typeof tickets_sales;
   "tickets/settle": typeof tickets_settle;
   "users/m": typeof users_m;
   "users/q": typeof users_q;

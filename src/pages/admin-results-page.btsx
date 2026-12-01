@@ -22,7 +22,7 @@ module
   type DrawResult = FunctionReturnType<typeof api.tickets.q.recentResults>[number]
   type UpcomingDraw = FunctionReturnType<typeof api.tickets.q.upcomingDraws>[number]
   type DrawStatus = DrawResult['status'] | 'open'
-  type DrawSales = Pick<DrawResult, 'game' | 'tickets' | 'sales' | 'partial'>
+  type DrawSales = Pick<DrawResult, 'game' | 'tickets' | 'sales'>
 
   const blankClass = 'rounded-lg border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground'
   const chipClass = 'rounded-xs px-1.5 py-0.5 font-mono text-2xs uppercase tracking-wider'
@@ -42,7 +42,9 @@ module
   // Ascending, the way a result is read out, whatever order it was stored in.
   const formatNumbers = (numbers: readonly number[] | null) =>
     numbers === null ? '—' : [...numbers].sort((a, b) => a - b).join(' · ')
-  const withPartial = (value: string, partial: boolean) => partial ? `${value}+` : value
+  const ticketCount = new Intl.NumberFormat()
+  const countingSales = 'Calculating…'
+  const numericCellClass = 'block pr-4 text-right'
 
   // A result stores its hour as PCSO prints it (`9PM`); the shared formatter
   // reads `HH:mm`. An imported result may carry no hour at all.
@@ -54,14 +56,18 @@ module
     sortFn: sortFn_text, size: 180
   }
   const TICKETS_COLUMN = {
-    id: 'tickets', header: createHeader('Tickets sold'), accessorFn: (draw: DrawSales) => draw.tickets,
-    cell: ({ row }: { row: { original: DrawSales } }) => withPartial(formatCount(row.original.tickets), row.original.partial),
-    sortFn: sortFn_basic, size: 135
+    id: 'tickets', header: createHeader('Tickets sold', 'right'), accessorFn: (draw: DrawSales) => draw.tickets ?? undefined,
+    cell: ({ row }: { row: { original: DrawSales } }) => createElement('span', { className: numericCellClass },
+      row.original.tickets === null ? countingSales : ticketCount.format(row.original.tickets)
+    ),
+    sortFn: sortFn_basic, sortUndefined: 'last' as const, size: 135
   }
   const SALES_COLUMN = {
-    id: 'sales', header: createHeader('Sales'), accessorFn: (draw: DrawSales) => draw.sales,
-    cell: ({ row }: { row: { original: DrawSales } }) => withPartial(formatCredits(row.original.sales), row.original.partial),
-    sortFn: sortFn_basic, size: 120
+    id: 'sales', header: createHeader('Sales', 'right'), accessorFn: (draw: DrawSales) => draw.sales ?? undefined,
+    cell: ({ row }: { row: { original: DrawSales } }) => createElement('span', { className: numericCellClass },
+      row.original.sales === null ? countingSales : formatCredits(row.original.sales)
+    ),
+    sortFn: sortFn_basic, sortUndefined: 'last' as const, size: 120
   }
 
   const RECENT_COLUMNS: Array<ColumnDef<typeof features, DrawResult>> = [
@@ -76,7 +82,7 @@ module
       sortFn: sortFn_basic, size: 200
     },
     {
-      id: 'winners', header: createHeader('Winners'), accessorFn: (draw) => draw.winners,
+      id: 'winners', header: createHeader('Winners', 'center'), accessorFn: (draw) => draw.winners,
       cell: ({ row }) => formatCount(row.original.winners),
       sortFn: sortFn_basic, size: 100
     },
@@ -89,9 +95,9 @@ module
     TICKETS_COLUMN,
     SALES_COLUMN,
     {
-      id: 'payout', header: createHeader('Payout'), accessorFn: (draw) => draw.payout,
+      id: 'payout', header: createHeader('Payout', 'right'), accessorFn: (draw) => draw.payout,
       cell: ({ row }) => createElement('span', {
-        className: row.original.payout > 0 ? 'text-emerald-700 dark:text-emerald-400 text-right' : 'text-muted-foreground text-right'
+        className: cn(numericCellClass, row.original.payout > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')
       }, formatCredits(row.original.payout)),
       sortFn: sortFn_basic, size: 120
     },

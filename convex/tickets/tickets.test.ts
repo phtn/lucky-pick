@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test'
-import { expect, test } from 'vitest'
-import { api } from '../_generated/api'
+import { expect, test, vi } from 'vitest'
+import { api, internal } from '../_generated/api'
 import { auditWallets } from '../ledger/audit'
 import { god, member } from '../lib/testIdentities'
 import schema from '../schema'
@@ -246,7 +246,7 @@ test('upcomingDraws lists the next draw of each game with what the banker’s ho
   const now = Math.floor(Date.now() / 3_600_000) * 3_600_000
   const lotto = (who: typeof ana) =>
     t.withIdentity(who).query(api.tickets.q.upcomingDraws, { now }).then((draws) => draws.find((d) => d.game === '6/42'))
-  expect(await lotto(owner)).toMatchObject({ tickets: 2, sales: 50, partial: false })
+  expect(await lotto(owner)).toMatchObject({ tickets: 2, sales: 50 })
   // A player sees the schedule with nothing against it; a signed-out caller is refused.
   expect(await lotto(ana)).toMatchObject({ tickets: 0, sales: 0 })
   await expect(t.query(api.tickets.q.upcomingDraws, { now })).rejects.toThrow('Unauthorized.')
@@ -256,6 +256,68 @@ test('upcomingDraws lists the next draw of each game with what the banker’s ho
   expect((await t.withIdentity(owner).query(api.tickets.q.upcomingDraws, { now: sunday })).map((d) => d.game)).toEqual([
     '6/58', '6/45', '6/55', '6/42'
   ])
+})
+
+test('recent and upcoming sales include large legacy draws, all linked houses and each new purchase once', async () => {
+  vi.useFakeTimers()
+  try {
+    const now = Date.parse('2026-11-17T12:00:00Z')
+    vi.setSystemTime(now)
+    const { t, accountId, anaId } = await setup()
+    const drawDate = '2026-11-17'
+    const extraHouses = []
+    for (let i = 0; i < 5; i++) {
+      const id = await t.withIdentity(god).mutation(api.accounts.m.create, {
+        name: `Additional house ${i}`,
+        primaryContact: { name: 'Owner', email: 'owner@example.com' }
+      })
+      extraHouses.push(id)
+      await t.run(async (ctx) => {
+        const house = (await ctx.db.get(id))!
+        await ctx.db.patch(id, {
+          status: 'confirmed',
+          primaryContact: { ...house.primaryContact, tokenIdentifier: owner.tokenIdentifier }
+        })
+      })
+    }
+    const sixthHouse = extraHouses[4]!
+    await t.run(async (ctx) => {
+      const ticket = {
+        accountId, userId: anaId, game: '6/42', betType: 6, numbers: [1, 2, 3, 4, 5, 6],
+        cost: 25, status: 'pending', hits: 0, createdAt: now, drawDate, drawTime: '21:00'
+      } as const
+      for (let i = 0; i < 501; i++) await ctx.db.insert('tickets', { ...ticket, numbers: [...ticket.numbers] })
+      await ctx.db.insert('tickets', { ...ticket, accountId: sixthHouse, cost: 50, numbers: [...ticket.numbers] })
+      await ctx.db.insert('historicalResults', {
+        drawId: `lotto:${drawDate}`, game: 'lotto', date: drawDate, time: null, numbers: null, rawNumbers: null,
+        jackpotCents: 0, winners: 0, importedBy: 'test', importedAt: now
+      })
+    })
+
+    const read = () => Promise.all([
+      t.withIdentity(owner).query(api.tickets.q.recentResults, {}).then((rows) => rows[0]),
+      t.withIdentity(owner).query(api.tickets.q.upcomingDraws, { now }).then((draws) => draws.find((d) => d.game === '6/42'))
+    ])
+    for (const row of await read()) expect(row).toMatchObject({ tickets: null, sales: null })
+
+    const picks = [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]]
+    await buy(t, ana, picks)
+    await buy(t, ana, picks)
+    await t.mutation(internal.tickets.m.backfillDrawSales, {})
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    for (const row of await read()) expect(row).toMatchObject({ tickets: 504, sales: 12625 })
+
+    // Re-running the migration cannot count the same tickets again.
+    await t.mutation(internal.tickets.m.backfillDrawSales, {})
+    for (const row of await read()) expect(row).toMatchObject({ tickets: 504, sales: 12625 })
+    await t.run((ctx) => ctx.db.patch(sixthHouse, { status: 'suspended' }))
+    for (const row of await read()) expect(row).toMatchObject({ tickets: 503, sales: 12575 })
+    expect(await t.withIdentity(ben).query(api.tickets.q.recentResults, {})).toEqual([
+      expect.objectContaining({ tickets: 0, sales: 0 })
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('resultsForAsgard lists each enabled game’s draws with every winning ticket and its banker', async () => {

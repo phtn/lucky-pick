@@ -2,13 +2,16 @@ import { ConvexError, v } from 'convex/values'
 import { canUseAccount } from '../../src/lib/accounts/accounts'
 import { DEFAULT_STAKES, DEFAULT_TICKET_COST, normalizeStakes } from '../../src/lib/game-settings'
 import { GAMES } from '../../src/lib/games'
-import { mutation } from '../_generated/server'
+import { internal } from '../_generated/api'
+import type { Doc } from '../_generated/dataModel'
+import { internalMutation, mutation } from '../_generated/server'
 import { betTypeSchema, gameIdSchema } from '../games/d'
 import { getGameByGameId } from '../games/helpers'
 import { post } from '../ledger/post'
 import { findUserWallet } from '../ledger/wallets'
 import { getUserByTokenIdentifier } from '../users/q'
 import { DRAW_TIME, MAX_TICKETS_PER_PURCHASE, nextDrawDate } from './d'
+import { addDrawSales } from './sales'
 
 /**
  * Buys one or more tickets with the caller's credits at the house they have
@@ -115,11 +118,47 @@ export const buy = mutation({
           status: 'pending',
           hits: 0,
           createdAt: now,
+          salesCounted: true,
           ...(drawDate ? { drawDate, drawTime: DRAW_TIME } : {})
         })
+      }
+      if (drawDate) {
+        await addDrawSales(ctx, { accountId: account._id, game, drawDate }, { tickets: tickets.length, sales: total })
       }
     }
 
     return { bought: tickets.length, spent: total }
+  }
+})
+
+const SALES_BACKFILL_BATCH_SIZE = 200
+
+/** Count existing tickets once. Purchase writes and backfill update the same totals transactionally. */
+export const backfillDrawSales = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const legacy = await ctx.db
+      .query('tickets')
+      .withIndex('by_salesCounted', (q) => q.eq('salesCounted', undefined))
+      .take(SALES_BACKFILL_BATCH_SIZE)
+    const totals = new Map<string, Pick<Doc<'drawSales'>, 'accountId' | 'game' | 'drawDate' | 'tickets' | 'sales'>>()
+    for (const ticket of legacy) {
+      await ctx.db.patch(ticket._id, { salesCounted: true })
+      const { accountId, game, drawDate } = ticket
+      if (!drawDate) continue
+      const key = `${accountId}:${game}:${drawDate}`
+      const total = totals.get(key) ?? { accountId, game, drawDate, tickets: 0, sales: 0 }
+      total.tickets += 1
+      total.sales += ticket.cost
+      totals.set(key, total)
+    }
+    for (const { tickets, sales, ...draw } of totals.values()) {
+      await addDrawSales(ctx, draw, { tickets, sales })
+    }
+    if (legacy.length === SALES_BACKFILL_BATCH_SIZE) {
+      await ctx.scheduler.runAfter(0, internal.tickets.m.backfillDrawSales, {})
+    }
+    return null
   }
 })

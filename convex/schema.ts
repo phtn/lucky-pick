@@ -2,7 +2,7 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { accountSchema } from './accounts/d'
 import { creditsFields } from './credits/d'
-import { gameFields } from './games/d'
+import { gameFields, gameIdSchema } from './games/d'
 import { ledgerEntryFields, ledgerTransactionFields, walletFields } from './ledger/d'
 import { topupPolicyChangeFields, topupPolicyFields, topupRequestFields } from './money/d'
 import { notificationFields } from './notifications/d'
@@ -72,8 +72,18 @@ export default defineSchema({
     .index('by_accountId_and_createdAt', ['accountId', 'createdAt'])
     // What a house holds against one draw of one game.
     .index('by_accountId_and_game_and_drawDate', ['accountId', 'game', 'drawDate'])
+    .index('by_accountId_and_game_and_drawDate_and_status', ['accountId', 'game', 'drawDate', 'status'])
+    .index('by_accountId_and_game_and_drawDate_and_salesCounted', ['accountId', 'game', 'drawDate', 'salesCounted'])
+    .index('by_salesCounted', ['salesCounted'])
     // Every house's winners on one draw, for the console's results.
     .index('by_game_and_drawDate_and_status', ['game', 'drawDate', 'status']),
+  drawSales: defineTable({
+    accountId: v.id('accounts'),
+    game: gameIdSchema,
+    drawDate: v.string(),
+    tickets: v.number(),
+    sales: v.number()
+  }).index('by_accountId_and_game_and_drawDate', ['accountId', 'game', 'drawDate']),
   practicePlays: defineTable(practicePlayFields).index('by_userId_and_drawnAt', ['userId', 'drawnAt']),
   notifications: defineTable(notificationFields).index('by_userId_and_createdAt', ['userId', 'createdAt']),
   // Keep delivery receipts even after the player's inbox trims the notification.
