@@ -70,8 +70,8 @@
 
 /* Type and shape belong to the app, not the theme — only colour is themed. */
 @theme {
-  --font-sans: 'Manrope', 'Geist', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', 'Geist Mono', monospace;
+  --font-sans: 'OKX', 'Geist', system-ui, sans-serif;
+  --font-mono: 'OPM', monospace;
   --text-2xs: 10px;
 
   /* The built-in CSS easings are too weak to read as intentional. These are
@@ -131,6 +131,7 @@
   --tier-2: #4398fc;
   --tier-3: #007df3;
   --tier-4: #0060c3;
+  --gray: oklch(0.56 0.009 241.76);
 }
 
 .dark {
@@ -152,6 +153,7 @@
   --tier-2: #0072e0;
   --tier-3: #3592fd;
   --tier-4: #7cbbff;
+  --gray: oklch(0.568 0 240.76);
 }
 
 @theme inline {
@@ -200,6 +202,9 @@
   --color-tier-2: var(--tier-2);
   --color-tier-3: var(--tier-3);
   --color-tier-4: var(--tier-4);
+
+  --color-gray: var(--gray);
+
   --font-sans: 'OKX', system-ui, sans-serif;
   --font-mono: 'BMR', monospace;
   --font-ark: 'ARK', sans-serif;

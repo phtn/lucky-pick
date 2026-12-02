@@ -6,7 +6,7 @@ import { GameSelectionContext } from '@/lib/game-selection'
 import { enabledGameIds } from '@/lib/game-settings'
 import { GAME_IDS, type GameId } from '@/lib/games'
 import { isAdminRoutePath } from '../lib/routing/admin-subdomain'
-import { isGameRoutePath } from '../lib/routing/app-pages'
+import { isGameRoutePath, sandboxRoutePath } from '../lib/routing/app-pages'
 import { asgardHandoffPath } from '../lib/routing/asgard-subdomain'
 import Main from "../components/main/Main.btsx";
 
@@ -43,6 +43,7 @@ component GameSurface
 // under that path too, so the whole subtree is handed over — rendering any of
 // it inside the app would stack a console shell on top of the game. `/admin` is
 // the same arrangement for the admin console, which has no subdomain here.
+// The sandbox uses the admin frame as its own full-page surface as well.
 //
 // The simulator at `/play` is handed over for the same reason: it carries its
 // own shell, frame and header, so rendering it inside the landing page would
@@ -50,7 +51,10 @@ component GameSurface
 setup
   const pathname = useRouterState({ select: (state) => state.location.pathname.replace(/\/$/, '') || '/' })
   const isConsoleSurface =
-    pathname === asgardHandoffPath || pathname.startsWith(`${asgardHandoffPath}/`) || isAdminRoutePath(pathname)
+    pathname === asgardHandoffPath ||
+    pathname.startsWith(`${asgardHandoffPath}/`) ||
+    isAdminRoutePath(pathname) ||
+    pathname === sandboxRoutePath
 
 if isConsoleSurface
   Outlet

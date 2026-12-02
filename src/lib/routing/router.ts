@@ -2,7 +2,7 @@ import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type Ro
 import AnalyticsRoute from '@/pages/AnalyticsRoute.btsx'
 import AppRoot from '@/pages/AppRoot.btsx'
 import { adminRoutePrefix, isAdminSubdomainHostname } from './admin-subdomain'
-import { gameRoutePath } from './app-pages'
+import { gameRoutePath, sandboxRoutePath } from './app-pages'
 import { asgardHandoffPath, isAsgardSubdomainHostname } from './asgard-subdomain'
 
 // Asgard is a surface of its own, not a page of the app: on its subdomain the
@@ -46,18 +46,32 @@ const adminPlayer = lazyPage(() => import('@/pages/admin-player-page.btsx'))
 const adminTickets = lazyPage(() => import('@/pages/admin-tickets-page.btsx'))
 const adminResults = lazyPage(() => import('@/pages/admin-results-page.btsx'))
 const adminAccounting = lazyPage(() => import('@/pages/admin-accounting-page.btsx'))
+const sandboxPage = lazyPage(() => import('@/pages/sandbox-page.btsx'))
 
 function createAdminRouteTree() {
-  const rootRoute = createRootRoute({ component: adminShell })
+  const rootRoute = createRootRoute()
+
+  // A pathless branch keeps the admin URLs and leaves the sandbox outside the gate.
+  const adminRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    id: 'admin',
+    component: adminShell
+  })
+
+  const sandboxRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: sandboxRoutePath,
+    component: sandboxPage
+  })
 
   const overviewRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => adminRoute,
     path: '/',
     component: adminOverview
   })
 
   const playersRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => adminRoute,
     path: '/players',
     component: adminPlayers
   })
@@ -65,30 +79,33 @@ function createAdminRouteTree() {
   // One player at one house. Both ids are in the path because a banker can
   // front several houses, and a player's balance is per house.
   const playerRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => adminRoute,
     path: '/players/$accountId/$userId',
     component: adminPlayer
   })
 
   const ticketsRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => adminRoute,
     path: '/tickets',
     component: adminTickets
   })
 
   const resultsRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => adminRoute,
     path: '/results',
     component: adminResults
   })
 
   const accountingRoute = createRoute({
-    getParentRoute: () => rootRoute,
+    getParentRoute: () => adminRoute,
     path: '/accounting',
     component: adminAccounting
   })
 
-  return rootRoute.addChildren([overviewRoute, playersRoute, playerRoute, ticketsRoute, resultsRoute, accountingRoute])
+  return rootRoute.addChildren([
+    sandboxRoute,
+    adminRoute.addChildren([overviewRoute, playersRoute, playerRoute, ticketsRoute, resultsRoute, accountingRoute])
+  ])
 }
 
 function createAsgardRouteTree() {
@@ -168,6 +185,12 @@ function createAppRouteTree() {
     getParentRoute: () => rootRoute,
     path: '/tickets',
     component: ticketsPage
+  })
+
+  const sandboxRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: sandboxRoutePath,
+    component: sandboxPage
   })
 
   // The handoff mints an ID token on the origin the client SDK is signed in on
@@ -266,6 +289,7 @@ function createAppRouteTree() {
     analyticsRoute,
     profileRoute,
     trxRoute,
+    sandboxRoute,
     asgardRoute.addChildren([asgardIndexRoute, asgardAccountsRoute, asgardAccountRoute, asgardGamesRoute, asgardResultsRoute]),
     adminRoute.addChildren([adminIndexRoute, adminPlayersRoute, adminPlayerRoute, adminTicketsRoute, adminResultsRoute, adminAccountingRoute])
   ])

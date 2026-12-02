@@ -1,3 +1,4 @@
+import type { FunctionReturnType } from 'convex/server'
 import { Masthead, Panel, StatTile } from '@/components/overview'
 import { useConvexQuery, useConvexQueryState } from '@/hooks/use-convex-query'
 import { useUpcomingDraws } from '@/hooks/use-upcoming-draws'
@@ -6,11 +7,29 @@ import { GAMES } from '@/lib/games'
 import { Icon } from '@/lib/icons'
 import { formatCredits } from '@/lib/money/credits'
 import { formatCount } from '@/lib/overview/metrics'
-import { formatDraw } from '@/lib/tickets/format'
+import { formatDraw, formatDrawDate } from '@/lib/tickets/format'
 import { startOfManilaDay } from '@/lib/tickets/manila-time'
+import { cn } from '@/lib/utils'
 import { api } from '@@/convex/_generated/api'
 
 module
+  export { AdminOverview }
+
+  type Overview = FunctionReturnType<typeof api.ledger.q.myHouseOverview>
+  type Draw = Pick<FunctionReturnType<typeof api.tickets.q.upcomingDraws>[number], 'game' | 'drawDate' | 'drawTime'>
+  type Winner = Omit<FunctionReturnType<typeof api.tickets.q.recentWinners>[number], 'ticketId'> & { ticketId: string }
+
+  export interface AdminOverviewProps {
+    overview?: Overview
+    upcoming?: readonly Draw[]
+    winners?: readonly Winner[]
+    winnersError?: Error
+    retryWinners?: () => void
+    isSignedIn?: boolean
+    isLoading?: boolean
+    eyebrow?: string
+  }
+
   const blankClass = 'rounded-lg border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground'
   const partialMark = (partial: boolean) => partial ? '+' : ''
   const SALES_TILES = [
@@ -20,6 +39,119 @@ module
   ] as const
 
   const headClass = 'font-mono text-2xs uppercase tracking-[0.14em] text-muted-foreground'
+  const winnerNumberClass = 'grid size-6 shrink-0 place-items-center rounded-full border font-mono text-xs tabular-nums @sm:size-7'
+
+  type StatCellProps = {label: string, value: string | number}
+
+component StatCell
+  props {label, value}: StatCellProps
+  div.stat-cell(className='portrait:col-span-2 col-span-2 @2xl:col-span-1')
+    span.stat-label #{label}
+    span #{value}
+
+component AdminOverview
+  props { overview, upcoming, winners, winnersError, retryWinners, isSignedIn = true, isLoading = false, eyebrow }: AdminOverviewProps
+  setup
+    const nextDraw = upcoming?.[0]
+    const drawCaption = nextDraw
+      ? `Next draw · ${GAMES[nextDraw.game].name} · ${formatDraw(nextDraw.drawDate, nextDraw.drawTime)}`
+      : upcoming === undefined ? 'Reading the draw schedule…' : 'No games are scheduled.'
+
+  section(className='relative overview-page px-4 pb-16 md:px-6')
+    div(className='overview-content')
+      Masthead(title='Overview' eyebrow={eyebrow} description='Your houses, players, ticket sales and upcoming draws.')
+        div(className='flex items-center gap-2 rounded-full border border-border/50 px-3 py-1.5')
+          span(className={headClass}) Accounts
+            span(className='text-foreground ps-2') #{formatCount(overview?.houseCount ?? 0)}
+
+      div(className='overview-sections')
+        if !isSignedIn
+          p(className={blankClass}) #{isLoading ? 'Checking your session…' : 'Sign in as a banker to see your overview.'}
+        elseif overview === undefined
+          div(className='flex items-center gap-3 py-10' role='status')
+            Icon(name='spinner' size={16} className='animate-spin text-muted-foreground' aria-hidden='true')
+            p(className='text-sm text-muted-foreground') Reading your house figures…
+        elseif overview.houseCount === 0 && !overview.housesPartial
+          p(className={blankClass}) You are not the contact of a confirmed or active house.
+        else
+          div(className='space-y-8')
+            div(className='overview-stats grid sm:grid-cols-2 xl:grid-cols-3')
+              // StatTile(
+              //   ~ label='Partner accounts'
+              //   ~ value={`${formatCount(overview.houseCount)}${partialMark(overview.housesPartial)}`}
+              //   ~ caption='Your confirmed and active houses.'
+              //   ~ )
+              StatTile(
+                ~ label='Players'
+                ~ value={`${formatCount(overview.playerCount)}${partialMark(overview.playersPartial)}`}
+                ~ caption='Players who have selected one of your houses.'
+                ~ )
+              StatTile(
+                ~ label='Credits in circulation'
+                ~ value={`${formatCredits(overview.circulatingCredits)}${partialMark(overview.creditsPartial)}`}
+                ~ caption='Total credits in player wallets at your houses.'
+                ~ )
+              StatTile(
+                ~ label='Draws scheduled'
+                ~ value={upcoming === undefined ? '—' : formatCount(upcoming.length)}
+                ~ caption={drawCaption}
+                ~ )
+            section(aria-label='Ticket sales' className='space-y-3')
+              div(className='overview-stats grid md:grid-cols-3')
+                each tile in SALES_TILES key tile.period
+                  scope
+                    setup const total = overview.sales[tile.period]
+                    StatTile(
+                      ~ label={tile.label}
+                      ~ value={`${formatCredits(total.sales)}${partialMark(total.partial)}`}
+                      ~ caption={`${formatCount(total.tickets)}${partialMark(total.partial)} ${total.tickets === 1 && !total.partial ? 'ticket' : 'tickets'} sold`}
+                      ~ )
+            if overview.housesPartial || overview.creditsPartial || overview.playersPartial || Object.values(overview.sales).some((total) => total.partial)
+              p(className='text-xs text-muted-foreground') Figures marked with + are minimums.
+
+            Panel(title='Recent winners' collapsible={false})
+              if winners === undefined && winnersError
+                div(className={blankClass})
+                  p(role='alert') Could not load recent winners.
+                  button(type='button' onClick={retryWinners} className='mt-3 rounded-sm px-2 py-1 text-foreground underline underline-offset-4') Try again
+              elseif winners === undefined
+                div(className='flex items-center gap-3 py-6' role='status')
+                  Icon(name='spinner' size={16} className='animate-spin text-muted-foreground' aria-hidden='true')
+                  p(className='text-sm text-muted-foreground') Reading recent winners…
+              elseif winners.length === 0
+                p(className={blankClass}) No winning tickets yet.
+              else
+                ol(className='@container divide-y divide-border/70 divide-dashed space-y-3')
+                  each winner in winners key winner.ticketId
+                    li.stat-row
+                      div(className='col-span-8 @lg:col-span-1 @xl:col-span-2 flex min-w-0 items-center gap-2.5 @2xl:gap-3')
+                        if winner.playerImageUrl
+                          img(src={winner.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-6 shrink-0 rounded-full object-cover @2xl:size-11')
+                        else
+                          div(className='grid size-6 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground @2xl:size-8' aria-hidden='true')
+                            Icon(name='person' size={18})
+                        div(className='min-w-0 space-y-0.5 [overflow-wrap:anywhere]')
+                          p(className='text-sm leading-tight font-[450] text-foreground @2xl:text-base md:whitespace-nowrap') #{winner.playerName}
+
+                      div(role='group' aria-label='Drawn numbers' className='flex items-center flex-wrap col-span-8 lg:col-span-2 min-w-0 h-14 gap-1 @sm:gap-1.5')
+                        if winner.drawnNumbers?.length
+                          each number in winner.drawnNumbers key number
+                            scope
+                              setup const matched = winner.numbers.includes(number)
+                              span(className={cn(winnerNumberClass, matched ? 'border-chart-good/40 bg-chart-good/15 font-semibold text-emerald-700 dark:text-emerald-400' : 'border-transparent bg-muted text-muted-foreground')})
+                                | #{String(number).padStart(2, '0')}
+                                if matched
+                                  span(className='sr-only') #{' matched'}
+                        else
+                          p(className='text-xs text-muted-foreground') Result unavailable
+
+                      StatCell(label='Stake' value={formatCredits(winner.cost)})
+                      StatCell(label='Payout' value={winner.prizeWon === null ? '—' : formatCredits(winner.prizeWon)})
+                      StatCell(label={GAMES[winner.game].name.split('6')[0]} value={GAMES[winner.game].name.split(' ').pop()!})
+                      StatCell(label='Date' value={formatDrawDate(winner.drawDate)})
+
+
+      div(aria-hidden={true} className='h-20 w-full')
 
 setup
   const { user, isLoading } = useFirebaseUser()
@@ -27,106 +159,13 @@ setup
   const { draws: upcoming, hour } = useUpcomingDraws(isSignedIn)
   const overview = useConvexQuery(api.ledger.q.myHouseOverview, { dayStart: startOfManilaDay(hour) }, { enabled: isSignedIn })
   const { value: winners, error: winnersError, retry: retryWinners } = useConvexQueryState(api.tickets.q.recentWinners, {}, { enabled: isSignedIn })
-  const nextDraw = upcoming?.[0]
-  const drawCaption = nextDraw
-    ? `Next draw · ${GAMES[nextDraw.game].name} · ${formatDraw(nextDraw.drawDate, nextDraw.drawTime)}`
-    : upcoming === undefined ? 'Reading the draw schedule…' : 'No games are scheduled.'
 
-section(className='relative overview-page px-4 pb-16 md:px-6')
-  div(className='overview-content')
-    Masthead(title='Overview' description='Your houses, players, ticket sales and upcoming draws.')
-      div(className='flex items-center gap-2 rounded-full border border-border/50 px-3 py-1.5')
-        span(className={headClass}) Accounts
-          span(className='text-foreground px-2') #{formatCount(overview?.houseCount ?? 0)}
-
-    div(className='overview-sections')
-      if !isSignedIn
-        p(className={blankClass}) #{isLoading ? 'Checking your session…' : 'Sign in as a banker to see your overview.'}
-      elseif overview === undefined
-        div(className='flex items-center gap-3 py-10' role='status')
-          Icon(name='spinner' size={16} className='animate-spin text-muted-foreground' aria-hidden='true')
-          p(className='text-sm text-muted-foreground') Reading your house figures…
-      elseif overview.houseCount === 0 && !overview.housesPartial
-        p(className={blankClass}) You are not the contact of a confirmed or active house.
-      else
-        div(className='space-y-8')
-          div(className='overview-stats grid sm:grid-cols-2 xl:grid-cols-3')
-            // StatTile(
-            //   ~ label='Partner accounts'
-            //   ~ value={`${formatCount(overview.houseCount)}${partialMark(overview.housesPartial)}`}
-            //   ~ caption='Your confirmed and active houses.'
-            //   ~ )
-            StatTile(
-              ~ label='Players'
-              ~ value={`${formatCount(overview.playerCount)}${partialMark(overview.playersPartial)}`}
-              ~ caption='Players who have selected one of your houses.'
-              ~ )
-            StatTile(
-              ~ label='Credits in circulation'
-              ~ value={`${formatCredits(overview.circulatingCredits)}${partialMark(overview.creditsPartial)}`}
-              ~ caption='Available and held credits in player wallets at your houses.'
-              ~ )
-            StatTile(
-              ~ label='Draws scheduled'
-              ~ value={upcoming === undefined ? '—' : formatCount(upcoming.length)}
-              ~ caption={drawCaption}
-              ~ )
-          section(aria-label='Ticket sales' className='space-y-3')
-            div(className='overview-stats grid md:grid-cols-3')
-              each tile in SALES_TILES key tile.period
-                scope
-                  setup const total = overview.sales[tile.period]
-                  StatTile(
-                    ~ label={tile.label}
-                    ~ value={`${formatCredits(total.sales)}${partialMark(total.partial)}`}
-                    ~ caption={`${formatCount(total.tickets)}${partialMark(total.partial)} ${total.tickets === 1 && !total.partial ? 'ticket' : 'tickets'} sold`}
-                    ~ )
-          if overview.housesPartial || overview.creditsPartial || overview.playersPartial || Object.values(overview.sales).some((total) => total.partial)
-            p(className='text-xs text-muted-foreground') Figures marked with + are minimums.
-
-          Panel(title='Recent winners' collapsible={false})
-            if winners === undefined && winnersError
-              div(className={blankClass})
-                p(role='alert') Could not load recent winners.
-                button(type='button' onClick={retryWinners} className='mt-3 rounded-sm px-2 py-1 text-foreground underline underline-offset-4') Try again
-            elseif winners === undefined
-              div(className='flex items-center gap-3 py-6' role='status')
-                Icon(name='spinner' size={16} className='animate-spin text-muted-foreground' aria-hidden='true')
-                p(className='text-sm text-muted-foreground') Reading recent winners…
-            elseif winners.length === 0
-              p(className={blankClass}) No winning tickets yet.
-            else
-              ol(className='overview-feed')
-                each winner in winners key winner.ticketId
-                  li(className='grid min-w-0 items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_auto]')
-                    div(className='flex min-w-0 items-center gap-3')
-                      if winner.playerImageUrl
-                        img(src={winner.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-10 shrink-0 rounded-full border object-cover')
-                      else
-                        div(className='grid size-10 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground' aria-hidden='true')
-                          Icon(name='person' size={16})
-                      div(className='min-w-0')
-                        p(className='break-words text-sm font-medium text-foreground') #{winner.playerName}
-                        p(className='text-xs text-muted-foreground') #{GAMES[winner.game].name}
-                        if winner.drawDate
-                          time(dateTime={winner.drawDate} title={winner.drawDate} className='text-xs text-muted-foreground') #{formatDraw(winner.drawDate, winner.drawTime)}
-                        else
-                          p(className='text-xs text-muted-foreground') Draw date unavailable
-
-                    dl(className='grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1')
-                      dt(className={headClass}) Picks
-                      dd(className='font-mono text-sm tabular-nums text-foreground') #{winner.numbers.join(' · ')}
-                      dt(className={headClass}) Draw result
-                      dd(className='font-mono text-sm tabular-nums text-muted-foreground') #{winner.drawnNumbers?.length ? winner.drawnNumbers.join(' · ') : 'Unavailable'}
-
-                    dl(className='flex flex-wrap gap-x-5 gap-y-2 tabular-nums lg:text-right')
-                      div
-                        dt(className={headClass}) Stake
-                        dd(className='text-sm text-foreground') #{formatCredits(winner.cost)}
-                      div
-                        dt(className={headClass}) Payout
-                        dd(className='text-sm font-medium text-emerald-700 dark:text-emerald-400') #{winner.prizeWon === null ? '—' : formatCredits(winner.prizeWon)}
-
-
-    div(aria-hidden={true} className='h-20 w-full')
-    p(className='text-xs text-muted-foreground') Manila time · Week starts Monday
+AdminOverview(
+  ~ overview={overview}
+  ~ upcoming={upcoming}
+  ~ winners={winners}
+  ~ winnersError={winnersError}
+  ~ retryWinners={retryWinners}
+  ~ isSignedIn={isSignedIn}
+  ~ isLoading={isLoading}
+  ~ )

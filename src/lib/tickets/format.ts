@@ -27,3 +27,13 @@ export const formatDraw = (drawDate: string | null, drawTime: string | null) => 
   if (Number.isNaN(at.getTime())) return drawDate
   return (drawTime === null ? drawDayFormatter : drawFormatter).format(at)
 }
+
+export const formatDrawDate = (drawDate: string | null) => {
+  if (drawDate === null) return '—'
+
+  // Noon avoids shifting the date due to timezone conversion.
+  const at = new Date(`${drawDate}T12:00:00+08:00`)
+  if (Number.isNaN(at.getTime())) return drawDate
+
+  return drawDayFormatter.format(at)
+}

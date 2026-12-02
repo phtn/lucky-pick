@@ -1,0 +1,61 @@
+import AdminLayout from '@/components/admin/layout.btsx'
+import { buildAppUrl } from '@/lib/routing/app-url'
+import { sandboxRoutePath } from '@/lib/routing/app-pages'
+import { AdminOverview, type AdminOverviewProps } from './admin-overview-page.btsx'
+
+module
+  const preview = {
+    overview: {
+      houseCount: 2,
+      housesPartial: false,
+      playerCount: 386,
+      playersPartial: false,
+      circulatingCredits: 247_850,
+      creditsPartial: false,
+      sales: {
+        today: { tickets: 128, sales: 12_640, partial: false },
+        week: { tickets: 874, sales: 85_720, partial: false },
+        month: { tickets: 3_516, sales: 340_275, partial: false }
+      }
+    },
+    upcoming: [
+      { game: '6/45', drawDate: '2026-12-02', drawTime: '21:00' },
+      { game: '6/55', drawDate: '2026-12-02', drawTime: '21:00' },
+      { game: '6/42', drawDate: '2026-12-03', drawTime: '21:00' },
+      { game: '6/49', drawDate: '2026-12-03', drawTime: '21:00' },
+      { game: '6/58', drawDate: '2026-12-04', drawTime: '21:00' }
+    ],
+    winners: [
+      {
+        ticketId: 'sample-1', playerName: 'Maya Santos', playerImageUrl: null, game: '6/42',
+        numbers: [5, 21, 33], drawnNumbers: [33, 4, 21, 19, 5, 6],
+        cost: 120, prizeWon: 43_200, drawDate: '2026-12-01', drawTime: '21:00'
+      },
+      {
+        ticketId: 'sample-2', playerName: 'Luis Reyes', playerImageUrl: null, game: '6/49',
+        numbers: [7, 12, 23, 31, 39, 42], drawnNumbers: [23, 7, 42, 12, 39, 31],
+        cost: 100, prizeWon: 15_840_000, drawDate: '2026-12-01', drawTime: '21:00'
+      },
+      {
+        ticketId: 'sample-3', playerName: 'Dani Garcia', playerImageUrl: null, game: '6/45',
+        numbers: [12, 38], drawnNumbers: [8, 12, 24, 38, 17, 45],
+        cost: 80, prizeWon: 3_280, drawDate: '2026-11-30', drawTime: '21:00'
+      },
+      {
+        ticketId: 'sample-4', playerName: 'Sam Villanueva', playerImageUrl: null, game: '6/55',
+        numbers: [4, 19, 31], drawnNumbers: [19, 9, 33, 4, 54, 31],
+        cost: 50, prizeWon: 75_000, drawDate: '2026-11-30', drawTime: '21:00'
+      },
+      {
+        ticketId: 'sample-5', playerName: 'Alex Mendoza', playerImageUrl: null, game: '6/58',
+        numbers: [6, 39], drawnNumbers: [6, 31, 39, 55, 12, 20],
+        cost: 40, prizeWon: 2_760, drawDate: '2026-11-29', drawTime: '21:00'
+      }
+    ]
+  } satisfies AdminOverviewProps
+
+setup
+  const homeUrl = typeof window === 'undefined' ? '/' : buildAppUrl(new URL(window.location.href), '/').toString()
+
+AdminLayout(homeUrl={homeUrl} overviewPath={sandboxRoutePath})
+  AdminOverview({...preview} eyebrow='Sandbox · Sample data')

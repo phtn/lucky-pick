@@ -275,7 +275,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 10px 16px 10px;
+  padding: 0px 16px 10px;
 }
 
 .admin-topbar-tabs {
@@ -288,4 +288,31 @@
   .admin-topbar-tabs {
     padding-inline: 24px;
   }
+}
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  padding: 12px 0;
+  /*grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1fr);*/
+}
+.stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.stat-label {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 200;
+  color: var(--gray);
+  line-height: 1.5em;
+  letter-spacing: 0.04em;
 }

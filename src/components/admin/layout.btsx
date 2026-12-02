@@ -1,0 +1,70 @@
+import { useState, type OctaneNode } from 'octane'
+import { useRouterState } from '@octanejs/tanstack-router'
+import { Group, Panel, Separator, usePanelRef, type PanelSize } from '@octanejs/resizable-panels'
+import ThemeToggle from '@/components/asgard/theme-toggle.btsx'
+import { adminConsoleBase } from '@/lib/admin/console-paths'
+import Sidebar, { type AdminNavItem } from './sidebar.btsx'
+
+module
+  const navPages: AdminNavItem[] = [
+    { to: '', label: 'Overview', icon: 'chart', exact: true },
+    { to: '/players', label: 'Players', icon: 'person' },
+    { to: '/tickets', label: 'Tickets', icon: 'ticket' },
+    { to: '/results', label: 'Results', icon: 'trophy' },
+    { to: '/accounting', label: 'Accounting', icon: 'cash' }
+  ]
+
+  // Rail-width panels show icons only.
+  const COMPACT_AT_PX = 90
+  const EXPANDED_SIZE = '238px'
+
+props { homeUrl, overviewPath, children }: { homeUrl: string; overviewPath?: string; children: OctaneNode }
+
+setup
+  const [isSidebarCompact, setIsSidebarCompact] = useState(false)
+  const base = typeof window === 'undefined' ? '' : adminConsoleBase(window.location.hostname)
+  const navItems = navPages.map((page) => ({
+    ...page,
+    to: page.to === '' && overviewPath ? overviewPath : `${base}${page.to}` || '/'
+  }))
+  const pathname = useRouterState({ select: (state) => state.location.pathname.replace(/\/$/, '') || '/' })
+  const sidebarPanelRef = usePanelRef()
+
+  const handleSidebarResize = (size: PanelSize) => setIsSidebarCompact(size.inPixels <= COMPACT_AT_PX)
+  const toggleSidebar = () => {
+    const panel = sidebarPanelRef.current
+    if (!panel) return
+
+    if (panel.isCollapsed()) panel.expand()
+    else if (isSidebarCompact) panel.resize(EXPANDED_SIZE)
+    else panel.collapse()
+  }
+
+main(className='admin-frame')
+  Group(id='admin-layout' className='admin-layout' style={{ height: '100dvh' }})
+    Panel(
+      ~ id='admin-sidebar-panel'
+      ~ panelRef={sidebarPanelRef}
+      ~ defaultSize={EXPANDED_SIZE}
+      ~ minSize='180px'
+      ~ maxSize='320px'
+      ~ collapsedSize='76px'
+      ~ collapsible={true}
+      ~ onResize={handleSidebarResize}
+      ~ className='admin-sidebar-panel'
+      ~ style={{ overflow: 'hidden' }}
+      ~ )
+      Sidebar(
+        ~ path={pathname}
+        ~ items={navItems}
+        ~ isCompact={isSidebarCompact}
+        ~ toggleSidebar={toggleSidebar}
+        ~ homeUrl={homeUrl}
+        ~ )
+        ThemeToggle
+
+    Separator(id='admin-sidebar-resize-separator' aria-label='Resize admin sidebar' className='admin-resize-separator')
+
+    Panel(id='admin-content-panel' minSize='0px' className='admin-content-panel pt-3' style={{ overflow: 'auto' }})
+      section(className='admin-content')
+        | #{children}

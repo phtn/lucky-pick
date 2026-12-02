@@ -23,6 +23,7 @@ export function isAppPagePath(pathname: string) {
  * chosen in `AppRoot.btsx` the same way the consoles are.
  */
 export const gameRoutePath = '/play'
+export const sandboxRoutePath = '/sandbox'
 
 export function isGameRoutePath(pathname: string) {
   const normalizedPathname = pathname.replace(/\/$/, '') || '/'
