@@ -1,3 +1,4 @@
+import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
 import { canUseAccount } from '../../src/lib/accounts/accounts'
 import { GAMES } from '../../src/lib/games'
@@ -41,30 +42,45 @@ async function readBankerHouseIds(ctx: QueryCtx, tokenIdentifier: string) {
 const RESULT_WINNERS_READ_LIMIT = 1_000
 const RECENT_WINNERS_LIMIT = 5
 
+const myTicketValidator = v.object({
+  ticketId: v.id('tickets'),
+  accountId: v.id('accounts'),
+  game: gameIdSchema,
+  betType: betTypeSchema,
+  numbers: v.array(v.number()),
+  cost: v.number(),
+  status: ticketStatusSchema,
+  hits: v.number(),
+  prizeWon: v.union(v.number(), v.null()),
+  /** `null` for a ticket bought before draws were recorded on tickets. */
+  drawDate: v.union(v.string(), v.null()),
+  drawTime: v.union(v.string(), v.null()),
+  drawnNumbers: v.optional(v.union(v.array(v.number()), v.null())),
+  createdAt: v.number()
+})
+
+const toMyTicket = (row: Doc<'tickets'>) => ({
+  ticketId: row._id,
+  accountId: row.accountId,
+  game: row.game,
+  betType: row.betType,
+  numbers: row.numbers,
+  cost: row.cost,
+  status: row.status,
+  hits: row.hits,
+  prizeWon: row.prizeWon ?? null,
+  drawDate: row.drawDate ?? null,
+  drawTime: row.drawTime ?? null,
+  createdAt: row.createdAt
+})
+
 /**
  * The caller's own tickets, newest purchase first, or their settled tickets
  * in draw order when requested. Both lists are capped.
  */
 export const mine = query({
   args: { limit: v.optional(v.number()), drawn: v.optional(v.boolean()) },
-  returns: v.array(
-    v.object({
-      ticketId: v.id('tickets'),
-      accountId: v.id('accounts'),
-      game: gameIdSchema,
-      betType: betTypeSchema,
-      numbers: v.array(v.number()),
-      cost: v.number(),
-      status: ticketStatusSchema,
-      hits: v.number(),
-      prizeWon: v.union(v.number(), v.null()),
-      /** `null` for a ticket bought before draws were recorded on tickets. */
-      drawDate: v.union(v.string(), v.null()),
-      drawTime: v.union(v.string(), v.null()),
-      drawnNumbers: v.optional(v.union(v.array(v.number()), v.null())),
-      createdAt: v.number()
-    })
-  ),
+  returns: v.array(myTicketValidator),
   handler: async (ctx, { limit, drawn }) => {
     const identity = await ctx.auth.getUserIdentity()
     if (!identity) throw new ConvexError('Unauthorized.')
@@ -97,20 +113,39 @@ export const mine = query({
     const readDrawnNumbers = createDrawNumbersReader(ctx)
 
     return await Promise.all(rows.map(async (row) => ({
-      ticketId: row._id,
-      accountId: row.accountId,
-      game: row.game,
-      betType: row.betType,
-      numbers: row.numbers,
-      cost: row.cost,
-      status: row.status,
-      hits: row.hits,
-      prizeWon: row.prizeWon ?? null,
-      drawDate: row.drawDate ?? null,
-      drawTime: row.drawTime ?? null,
-      ...(drawn ? { drawnNumbers: await readDrawnNumbers(row) } : {}),
-      createdAt: row.createdAt
+      ...toMyTicket(row),
+      ...(drawn ? { drawnNumbers: await readDrawnNumbers(row) } : {})
     })))
+  }
+})
+
+/** The caller's complete ticket history for one game, newest purchase first. */
+export const activity = query({
+  args: { game: gameIdSchema, paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(myTicketValidator.extend({ drawnNumbers: v.union(v.array(v.number()), v.null()) })),
+  handler: async (ctx, { game, paginationOpts }) => {
+    const identity = await ctx.auth.getUserIdentity()
+    if (!identity) throw new ConvexError('Unauthorized.')
+    const { numItems } = paginationOpts
+    if (!Number.isInteger(numItems) || numItems < 1 || numItems > MY_TICKETS_LIMIT) {
+      throw new ConvexError('Invalid ticket page size.')
+    }
+
+    const user = await getUserByTokenIdentifier(ctx, identity.tokenIdentifier)
+    if (!user) return { page: [], isDone: true, continueCursor: '' }
+
+    const result = await ctx.db
+      .query('tickets')
+      .withIndex('by_userId_and_game_and_createdAt', (q) => q.eq('userId', user._id).eq('game', game))
+      .order('desc')
+      .paginate(paginationOpts)
+
+    const readDrawnNumbers = createDrawNumbersReader(ctx)
+    const page = await Promise.all(result.page.map(async (row) => ({
+      ...toMyTicket(row),
+      drawnNumbers: row.status === 'pending' ? null : await readDrawnNumbers(row)
+    })))
+    return { ...result, page }
   }
 })
 

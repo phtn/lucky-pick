@@ -1,0 +1,538 @@
+import { useEffectEvent, useId, useLayoutEffect, useMemo, useRef } from 'octane'
+import type { CSSProperties } from 'octane'
+import { cn } from '@/lib/utils';
+
+module
+  export interface SpeedingTextProps {
+    /**
+     * The target number to count toward.
+     * @defaultValue 20000
+     */
+    value?: number
+
+    /**
+     * The starting number for each count.
+     * @defaultValue 999
+     */
+    from?: number
+
+    /** Words to display in order. Omit this prop or pass an empty array to use the counter. */
+    words?: readonly string[]
+
+    /**
+     * Time in milliseconds to count from the starting number to the target.
+     * A value of zero displays the target immediately.
+     * @defaultValue 2200
+     */
+    duration?: number
+
+    /**
+     * Time in milliseconds that each word stays still before a swap.
+     * @defaultValue 1400
+     */
+    interval?: number
+
+    /**
+     * Combined duration in milliseconds of a word exiting and the next word entering.
+     * A value of zero switches words immediately after the hold.
+     * @defaultValue 520
+     */
+    swapDuration?: number
+
+    /**
+     * Horizontal distance in pixels from the resting position to either end of a word swap.
+     * @defaultValue 120
+     */
+    travel?: number
+
+    /**
+     * Fixed number of decimal places in counter mode, clamped to 0–20.
+     * @defaultValue 0
+     */
+    decimals?: number
+
+    /**
+     * Locale used to format the counter's digits, grouping, and decimal separator.
+     * @defaultValue 'en-US'
+     */
+    locale?: string
+
+    /**
+     * Text placed before the formatted number.
+     * @defaultValue ''
+     */
+    prefix?: string
+
+    /**
+     * Text placed after the formatted number.
+     * @defaultValue ''
+     */
+    suffix?: string
+
+    /**
+     * Multiplier for the horizontal blur in either mode. Set to zero for sharp text throughout.
+     * @defaultValue 1
+     */
+    blurStrength?: number
+
+    /**
+     * Maximum horizontal blur radius in pixels.
+     * @defaultValue 14
+     */
+    maxBlur?: number
+
+    /**
+     * Shows locale-specific grouping separators and fades them in when new digit groups appear.
+     * @defaultValue true
+     */
+    showSeparator?: boolean
+
+    /**
+     * Text size in pixels.
+     * @defaultValue 96
+     */
+    fontSize?: number
+
+    /**
+     * Numeric CSS font weight.
+     * @defaultValue 700
+     */
+    fontWeight?: number
+
+    /**
+     * Renders the text in italics.
+     * @defaultValue true
+     */
+    italic?: boolean
+
+    /** CSS text color. Defaults to the inherited color. */
+    textColor?: string
+
+    /** CSS background color for the component. Defaults to transparent. */
+    backgroundColor?: string
+
+    /**
+     * Horizontal alignment of the text inside the component.
+     * @defaultValue 'center'
+     */
+    align?: 'left' | 'center' | 'right'
+
+    /**
+     * Waits until the component first enters the viewport before starting playback.
+     * @defaultValue true
+     */
+    startOnView?: boolean
+
+    /**
+     * Repeats the count or wraps the word sequence back to its first word.
+     * @defaultValue false
+     */
+    loop?: boolean
+
+    /**
+     * Delay in milliseconds before repeating. In word mode, this extends the last word's hold.
+     * @defaultValue 900
+     */
+    loopDelay?: number
+
+    /**
+     * Freezes playback at its current position until cleared.
+     * @defaultValue false
+     */
+    paused?: boolean
+
+    /**
+     * Container width as a CSS width value or a number of pixels.
+     * @defaultValue '100%'
+     */
+    width?: string | number
+
+    /** Container height as a CSS height value or a number of pixels. Defaults to the content height. */
+    height?: string | number
+
+    /** Additional CSS classes for the outer container. */
+    className?: string
+
+    /** Inline styles for the outer container, applied after the styles derived from other props. */
+    style?: CSSProperties
+  }
+
+  const countDuration = 2200
+  const wordDuration = 520
+  const separatorFade = 140
+  const svgNamespace = 'http://www.w3.org/2000/svg'
+  const nonNegative = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0
+  const pixels = (size?: string | number) => typeof size === 'number' ? `${size}px` : size
+
+  function numberFormatter(locale: string, decimals: number) {
+    const digits = Math.min(20, Math.trunc(nonNegative(decimals)))
+    const options = { minimumFractionDigits: digits, maximumFractionDigits: digits }
+    try {
+      return new Intl.NumberFormat(locale, options)
+    } catch {
+      return new Intl.NumberFormat('en-US', options)
+    }
+  }
+
+  function play(
+    box: HTMLElement,
+    startOnView: boolean,
+    initiallyPaused: boolean,
+    render: (elapsed: number) => number | null,
+  ) {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let waitingForView = startOnView && typeof IntersectionObserver !== 'undefined'
+    let paused = initiallyPaused
+    let finished = false
+    let startedAt: number | undefined
+    let elapsed = 0
+    let frame = 0
+    let timeout = 0
+
+    const stop = () => {
+      if (startedAt === undefined) return
+      elapsed += performance.now() - startedAt
+      startedAt = undefined
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timeout)
+    }
+
+    // A positive delay sleeps through a hold. Zero keeps drawing the transition.
+    const tick = () => {
+      if (startedAt === undefined) return
+      const delay = render(elapsed + performance.now() - startedAt)
+      if (delay === null) {
+        finished = true
+        stop()
+      } else if (delay > 0) {
+        timeout = window.setTimeout(tick, Math.min(delay, 2_147_483_647))
+      } else {
+        frame = requestAnimationFrame(tick)
+      }
+    }
+
+    const sync = () => {
+      box.style.setProperty('--speeding-static-visibility', motion.matches ? 'visible' : 'hidden')
+      box.style.setProperty('--speeding-motion-visibility', motion.matches ? 'hidden' : 'visible')
+      if (paused || waitingForView || motion.matches) {
+        stop()
+      } else if (!finished && startedAt === undefined) {
+        startedAt = performance.now()
+        tick()
+      }
+    }
+
+    const observer = waitingForView ? new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      waitingForView = false
+      observer?.disconnect()
+      sync()
+    }) : undefined
+
+    render(0)
+    observer?.observe(box)
+    motion.addEventListener('change', sync)
+    sync()
+
+    return {
+      setPaused(next: boolean) {
+        paused = next
+        sync()
+      },
+      dispose() {
+        stop()
+        observer?.disconnect()
+        motion.removeEventListener('change', sync)
+        box.style.removeProperty('--speeding-static-visibility')
+        box.style.removeProperty('--speeding-motion-visibility')
+      },
+    }
+  }
+
+  function horizontalBlur(defs: SVGDefsElement, id: string) {
+    const filter = document.createElementNS(svgNamespace, 'filter')
+    const blur = document.createElementNS(svgNamespace, 'feGaussianBlur')
+    filter.id = id
+    filter.setAttribute('x', '-150%')
+    filter.setAttribute('width', '400%')
+    filter.append(blur)
+    defs.append(filter)
+    let previous = ''
+
+    return (layer: HTMLElement, radius: number) => {
+      const deviation = radius.toFixed(2)
+      if (deviation !== previous) {
+        blur.setAttribute('stdDeviation', `${deviation} 0`)
+        previous = deviation
+      }
+      const effect = deviation === '0.00' ? '' : `url("#${id}")`
+      if (layer.style.filter !== effect) layer.style.filter = effect
+    }
+  }
+
+  interface PlaybackOptions {
+    loop: boolean
+    loopDelay: number
+    blurStrength: number
+    maxBlur: number
+  }
+
+  interface NumberPart {
+    key: string
+    text: string
+    place?: number
+    separator?: boolean
+  }
+
+  function numberParts(parts: Intl.NumberFormatPart[], showSeparator: boolean) {
+    const result: NumberPart[] = []
+    let place = 0
+    let decimal = ''
+    for (let index = parts.length - 1; index >= 0; index--) {
+      const { type, value } = parts[index]
+      if (type === 'decimal' || type === 'fraction') {
+        decimal = value + decimal
+      } else if (type === 'integer') {
+        result.push({ key: `digits-${place}`, text: value + decimal, place })
+        place += [...value].length
+        decimal = ''
+      } else if (type === 'group') {
+        if (showSeparator) result.push({ key: `separator-${place}`, text: value, separator: true })
+      } else {
+        result.push({ key: `${type}-${parts.length - index}`, text: value })
+      }
+    }
+    return result.reverse()
+  }
+
+  function count(
+    layer: HTMLElement,
+    defs: SVGDefsElement,
+    id: string,
+    from: number,
+    value: number,
+    duration: number,
+    formatter: Intl.NumberFormat,
+    showSeparator: boolean,
+    prefix: string,
+    suffix: string,
+    { loop, loopDelay, blurStrength, maxBlur }: PlaybackOptions,
+  ) {
+    const filters = new Map<number, ReturnType<typeof horizontalBlur>>()
+    const prefixNode = document.createTextNode(prefix)
+    const suffixNode = document.createTextNode(suffix)
+    let slots = new Map<string, { node: HTMLElement; appearedAt: number }>()
+    let parts: NumberPart[] = []
+    let previousLabel: string | undefined
+    let previousPosition = 0
+    const cycle = duration + loopDelay
+
+    return (elapsed: number) => {
+      const position = loop && cycle > 0 ? elapsed % cycle : elapsed
+      const progress = duration === 0 || from === value ? 1 : Math.min(position / duration, 1)
+      const remaining = 1 - progress
+      const eased = 1 - remaining ** 4
+      const number = progress === 1 ? value : progress === 0 ? from : from * (1 - eased) + value * eased
+      const speed = progress === 0 || progress === 1 ? 0 : Math.abs(value - from) * (4 * remaining ** 3 / duration)
+      const formatted = formatter.format(number)
+
+      if (position < previousPosition) {
+        for (const slot of slots.values()) slot.appearedAt = 0
+      }
+      if (formatted !== previousLabel) {
+        const next = numberParts(formatter.formatToParts(number), showSeparator)
+        const updated = new Map<string, { node: HTMLElement; appearedAt: number }>()
+        for (const { key, text, place } of next) {
+          const slot = slots.get(key) ?? { node: document.createElement('span'), appearedAt: position }
+          if (place !== undefined) slot.node.style.display = 'inline-block'
+          if (slot.node.textContent !== text) slot.node.textContent = text
+          updated.set(key, slot)
+        }
+        if (next.length !== parts.length || next.some(({ key }, index) => key !== parts[index].key)) {
+          layer.replaceChildren(prefixNode, ...[...updated.values()].map(({ node }) => node), suffixNode)
+        }
+        slots = updated
+        parts = next
+        previousLabel = formatted
+      }
+
+      for (const { key, place, separator } of parts) {
+        const slot = slots.get(key)!
+        if (place !== undefined) {
+          let filter = filters.get(place)
+          if (!filter) {
+            filter = horizontalBlur(defs, `${id}-${place}`)
+            filters.set(place, filter)
+          }
+          // Normalize speed to the place value of each locale-formatted group.
+          const radius = blurStrength > 0 ? Math.min(maxBlur, speed * blurStrength * 0.9 / 10 ** place) : 0
+          filter(slot.node, radius)
+        } else if (separator) {
+          const fade = slot.appearedAt === 0 || progress === 1 ? 1 : (position - slot.appearedAt) / separatorFade
+          slot.node.style.opacity = String(Math.min(1, Math.max(0, fade)))
+        }
+      }
+      previousPosition = position
+
+      if (progress < 1) return 0
+      return loop && duration > 0 && from !== value ? cycle - position : null
+    }
+  }
+
+  function swapWords(
+    layer: HTMLElement,
+    defs: SVGDefsElement,
+    id: string,
+    words: readonly string[],
+    interval: number,
+    duration: number,
+    travel: number,
+    { loop, loopDelay, blurStrength, maxBlur }: PlaybackOptions,
+  ) {
+    const last = words.length - 1
+    const step = interval + duration
+    const cycle = words.length * step + loopDelay
+    const blur = horizontalBlur(defs, `${id}-word`)
+
+    return (elapsed: number) => {
+      const position = loop && cycle > 0 ? elapsed % cycle : elapsed
+      const index = step > 0 ? Math.min(last, Math.floor(position / step)) : loop ? 0 : last
+      const canSwap = last > 0 && step > 0 && (index < last || loop)
+      const hold = interval + (index === last ? loopDelay : 0)
+      const remainingHold = hold - (position - index * step)
+      const progress = canSwap && duration > 0 ? Math.min(1, Math.max(0, -remainingHold / duration)) : 0
+      const entering = progress >= 0.5
+      const distance = entering ? 2 * (1 - progress) : 2 * progress
+      const text = words[entering ? (index + 1) % words.length : index]
+      const offset = travel * distance * (entering ? -1 : 1)
+      if (layer.textContent !== text) layer.textContent = text
+      layer.style.transform = offset ? `translateX(${offset}px)` : ''
+      layer.style.opacity = String(1 - distance)
+      blur(layer, Math.min(maxBlur, maxBlur * blurStrength * distance))
+
+      return canSwap ? Math.max(0, remainingHold) : null
+    }
+  }
+
+props { value = 20000, from = 999, words, duration = countDuration, interval = 1400, swapDuration = wordDuration, travel = 90, decimals = 0, locale = 'en-US', prefix = '', suffix = '', blurStrength = 1, maxBlur = 14, showSeparator = true, fontSize = 96, fontWeight = 400, italic = true, textColor, backgroundColor, align = 'center', startOnView = true, loop = false, loopDelay = 900, paused = false, width = '100%', height, className, style }: SpeedingTextProps
+
+setup
+  const box = useRef<HTMLSpanElement | null>(null)
+  const current = useRef<HTMLSpanElement | null>(null)
+  const defs = useRef<SVGDefsElement | null>(null)
+  const filterId = useId()
+  const playback = useRef<ReturnType<typeof play> | null>(null)
+  const readPaused = useEffectEvent(() => paused)
+  const wordKey = JSON.stringify(words ?? [])
+  const formatter = useMemo(() => numberFormatter(locale, decimals), [locale, decimals])
+  const target = Number.isFinite(value) ? value : 0
+  const origin = Number.isFinite(from) ? from : 0
+  const format = (value: number) => prefix + numberParts(formatter.formatToParts(value), showSeparator).map(({ text }) => text).join('') + suffix
+  const finalNumber = format(target)
+  const initialNumber = format(origin)
+  const isWordMode = !!words?.length
+
+  useLayoutEffect(() => {
+    const layer = current.current
+    const container = box.current
+    const definitions = defs.current
+    if (!layer || !container || !definitions) return
+    const options = {
+      loop,
+      loopDelay: nonNegative(loopDelay),
+      blurStrength: nonNegative(blurStrength),
+      maxBlur: nonNegative(maxBlur),
+    }
+    const labels = JSON.parse(wordKey) as string[]
+    const render = labels.length > 0
+      ? swapWords(layer, definitions, filterId, labels, nonNegative(interval), nonNegative(swapDuration), nonNegative(travel), options)
+      : count(layer, definitions, filterId, origin, target, nonNegative(duration), formatter, showSeparator, prefix, suffix, options)
+    const controller = play(container, startOnView, readPaused(), render)
+    playback.current = controller
+    return () => {
+      controller.dispose()
+      layer.replaceChildren()
+      definitions.replaceChildren()
+      layer.style.removeProperty('transform')
+      layer.style.removeProperty('opacity')
+      layer.style.removeProperty('filter')
+      playback.current = null
+    }
+  }, [wordKey, startOnView, loop, loopDelay, maxBlur, blurStrength, interval, swapDuration, travel, origin, target, duration, formatter, showSeparator, prefix, suffix, filterId])
+
+  useLayoutEffect(() => {
+    playback.current?.setPaused(paused)
+  }, [paused])
+
+div.speeding-text(className={cn(className)} style={{ width: pixels(width), height: pixels(height), justifyItems: align, color: textColor, backgroundColor, fontSize: pixels(fontSize), fontWeight: String(fontWeight), fontStyle: italic ? 'italic' : 'normal', ...style }})
+  svg.speeding-filters(aria-hidden={true} width={0} height={0})
+    defs(ref={defs})
+  if !isWordMode
+    span.speeding-label #{finalNumber}
+  span.speeding-stack(ref={box} style={{ justifyItems: align }})
+    if words?.length
+      each word, index in words key index
+        span.speeding-sizer(aria-hidden={true}) #{word}
+    else
+      span.speeding-sizer(aria-hidden={true}) #{initialNumber}
+    span.speeding-static(aria-hidden={!isWordMode}) #{isWordMode ? words?.[0] : finalNumber}
+    span.speeding-current(ref={current} aria-hidden={!isWordMode})
+
+style
+  .speeding-text {
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-inline-size: 0;
+    overflow: clip;
+    font-synthesis: weight style;
+  }
+
+  .speeding-stack {
+    display: grid;
+    padding: 0.12em 0.1em;
+    /*font-variant-numeric: tabular-nums;*/
+    line-height: 1.1;
+    white-space: pre;
+  }
+
+  .speeding-filters {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .speeding-stack > span {
+    grid-area: 1 / 1;
+  }
+
+  .speeding-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    font-style: italic;
+  }
+
+  .speeding-sizer {
+    visibility: hidden;
+  }
+
+  .speeding-static {
+    visibility: var(--speeding-static-visibility, visible);
+  }
+
+  .speeding-current {
+    visibility: var(--speeding-motion-visibility, hidden);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .speeding-static {
+      visibility: visible;
+    }
+
+    .speeding-current {
+      visibility: hidden;
+    }
+  }

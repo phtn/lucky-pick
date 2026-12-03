@@ -62,6 +62,8 @@ module
     initialPageSize?: number
     initialSorting?: SortingState
     pageSizes?: number[]
+    /** Keep the page number local for tables that reload their data in batches. */
+    persistPage?: boolean
     /**
      * Progress of an out-of-band (async) filter/sort pass, when the consumer
      * runs one. Left unset the table filters synchronously and the progress
@@ -142,6 +144,7 @@ props {
   ~ initialPageSize,
   ~ initialSorting = [],
   ~ pageSizes = DEFAULT_PAGE_SIZES,
+  ~ persistPage = true,
   ~ queryState = IDLE_QUERY_STATE,
   ~ titleActions,
   ~ urlKeyPrefix = '',
@@ -213,13 +216,20 @@ setup
     () => (query.sort ? [{ id: query.sort, desc: query.desc }] : []),
     [query.sort, query.desc],
   )
+  const [localPage, setLocalPage] = useState(1)
+  const page = persistPage ? query.page : localPage
   const pagination = useMemo<PaginationState>(
     () => ({
-      pageIndex: Math.max(0, query.page - 1),
+      pageIndex: Math.max(0, page - 1),
       pageSize: safePageSizes.includes(query.size) ? query.size : defaultPageSize,
     }),
-    [query.page, query.size, defaultPageSize, safePageSizes.join(',')],
+    [page, query.size, defaultPageSize, safePageSizes.join(',')],
   )
+  const queryPage = (nextPage: number | null) => {
+    if (persistPage) return { page: nextPage }
+    setLocalPage(nextPage ?? 1)
+    return {}
+  }
   // The table re-announces its controlled state while mounting. Writing those
   // echoes back would clear `?page` before the reader ever sees it, so every
   // handler drops updates that don't actually change anything.
@@ -227,7 +237,7 @@ setup
   const setPagination = (updater: unknown) => {
     const next = functionalUpdate(updater, pagination) as PaginationState
     if (isSameState(next, pagination)) return
-    void setQuery({ page: next.pageIndex + 1, size: next.pageSize })
+    void setQuery({ ...queryPage(next.pageIndex + 1), size: next.pageSize })
   }
 
   const table = useTable(
@@ -244,7 +254,7 @@ setup
         if (isSameState(next, columnFilters)) return
         // Narrowing the result set can strand the reader on a page that no
         // longer exists, so every filter/search change rewinds to page 1.
-        void setQuery({ filters: next, page: 1 })
+        void setQuery({ filters: next, ...queryPage(1) })
       },
       onColumnOrderChange: (updater) => {
         const next = functionalUpdate(updater, columnOrder)
@@ -269,7 +279,7 @@ setup
       onGlobalFilterChange: (updater) => {
         const next = String(functionalUpdate(updater, globalFilter) ?? '')
         if (next === globalFilter) return
-        void setQuery({ q: next, page: 1 })
+        void setQuery({ q: next, ...queryPage(1) })
       },
       onPaginationChange: setPagination,
       onSortingChange: (updater) => {
@@ -315,14 +325,14 @@ setup
     [table, table.state.columnPinning, table.state.columnVisibility, table.state.columnSizing],
   )
   const handleResetFilters = () => {
-    void setQuery({ filters: null, page: null })
+    void setQuery({ filters: null, ...queryPage(null) })
   }
   // Clears everything the reader can narrow by, not just the column filters,
   // since the empty panel offers one button for the whole dead end.
   // With default filters, dropping the key would restore them, so an explicit
   // empty list is written instead.
   const handleClearQuery = () => {
-    void setQuery({ q: null, filters: initialColumnFilters.length > 0 ? [] : null, page: null })
+    void setQuery({ q: null, filters: initialColumnFilters.length > 0 ? [] : null, ...queryPage(null) })
   }
   // Only a table that *has* records can be filtered down to none. With no
   // records at all, clearing a stale `?q=` would not reveal anything, so that

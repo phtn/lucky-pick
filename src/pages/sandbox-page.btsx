@@ -2,6 +2,7 @@ import AdminLayout from '@/components/admin/layout.btsx'
 import { buildAppUrl } from '@/lib/routing/app-url'
 import { sandboxRoutePath } from '@/lib/routing/app-pages'
 import { AdminOverview, type AdminOverviewProps } from './admin-overview-page.btsx'
+import Speeding from "../components/ui/speeding.btsx";
 
 module
   const preview = {
@@ -58,4 +59,5 @@ setup
   const homeUrl = typeof window === 'undefined' ? '/' : buildAppUrl(new URL(window.location.href), '/').toString()
 
 AdminLayout(homeUrl={homeUrl} overviewPath={sandboxRoutePath})
-  AdminOverview({...preview} eyebrow='Sandbox · Sample data')
+  // AdminOverview({...preview} eyebrow='Sandbox · Sample data')
+  Speeding(value={43200} from={10000} className='font-sans font-[800]' prefix='₱')

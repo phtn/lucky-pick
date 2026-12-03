@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useState } from 'octane'
+import { NuqsAdapter } from '@octanejs/nuqs/adapters/react'
+import { sortFn_basic, sortFn_text, type ColumnDef } from '@octanejs/tanstack-table'
+import { createElement, useCallback, useEffect, useState } from 'octane'
 import type { FunctionReturnType } from 'convex/server'
 import { Distribution, Panel, StatTile } from '@/components/overview'
+import DataTable from '@/components/table/ui/table/DataTable.btsx'
+import { createHeader } from '@/components/table/ui/table/hyper/create-header'
+import type { features } from '@/components/table/ui/table/hyper/features'
 import Tabs from '@/components/ui/Tabs.btsx'
 import type { TabItem } from '@/components/ui/Tabs.btsx'
 import { useConvexQuery } from '@/hooks/use-convex-query'
 import { usePendingTronAccount } from '@/hooks/use-pending-tron-account'
+import { useTicketActivity, type ActivityTicket } from '@/hooks/use-ticket-activity'
 import { formatLedgerAmount, formatLedgerLabel } from '@/lib/asgard/account-detail'
 import { toMyHouseItems } from '@/lib/accounts/my-houses'
 import { convexClient } from '@/lib/convex-client'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { formatPeso } from '@/lib/format'
-import { GAMES } from '@/lib/games'
+import { GAME_IDS, GAMES, type GameId } from '@/lib/games'
 import { Icon } from '@/lib/icons'
 import { formatCount, formatPercent, formatRelativeTime } from '@/lib/overview/metrics'
 import { replaceRoute } from '@/lib/routing/navigation'
@@ -26,32 +32,26 @@ import { DEFAULT_PLAY_PAGE, PLAY_HISTORY_LIMIT, TICKET_DETAIL_LIMIT } from '../.
 
 module
   type Movement = FunctionReturnType<typeof api.ledger.q.myLedgerHistory>[number]
-  type MyTicket = FunctionReturnType<typeof api.tickets.q.mine>[number]
 
-  // A read that has not answered yet, or one that failed, is `undefined`. Each
-  // panel falls back to its own empty list, so no panel can empty another.
   const EMPTY_MOVEMENTS: Movement[] = []
   const EMPTY_PLAYS: PracticePlayRow[] = []
-  const EMPTY_TICKETS: MyTicket[] = []
 
   const MOVEMENT_ARGS = { limit: MY_HISTORY_LIMIT }
   const PLAYS_ARGS = { limit: DEFAULT_PLAY_PAGE }
-  const RECENT_TICKETS_ARGS = { drawn: true, limit: 10 }
-  // The newest tickets only: `tickets.q.mine` can return up to its own cap of
-  // 500 for the board, which is more than a profile tab should subscribe to.
-  const TICKETS_ARGS = { limit: 50 }
+  const ACTIVITY_TABS: TabItem[] = GAME_IDS.map((game) => ({ id: game, label: String(GAMES[game].pool) }))
 
   const readingLabelClass = 'font-mono text-2xs uppercase tracking-[0.18em] text-muted-foreground'
   const chipClass = 'rounded px-1.5 py-1 font-mono text-2xs uppercase tracking-wider'
   const blankClass = 'rounded-lg border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground'
-  const ticketColumns = 'xl:grid-cols-[minmax(0,1.1fr)_minmax(14rem,1.75fr)_minmax(0,.65fr)_minmax(0,1.2fr)_minmax(0,.6fr)_minmax(0,.75fr)_minmax(0,.85fr)]'
-  const recentTicketNumberClass = 'inline-flex min-h-6 min-w-6 items-center justify-center gap-0.5 rounded-md px-1 tabular-nums'
+  const ticketNumberClass = 'inline-flex size-6 shrink-0 items-center justify-center rounded-md tabular-nums'
+  const activityButtonClass = 'inline-flex min-h-10 items-center rounded-full border border-border px-4 text-xs font-medium text-foreground hover:bg-foreground/5 disabled:opacity-60'
 
   // A credit that came in, or a draw that paid: never colour alone, since each
   // one sits beside a figure that carries its own sign.
   const POSITIVE_TONE = 'text-emerald-700 dark:text-emerald-400'
 
   const memberSinceFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  const boughtFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })
 
   /** Credits are counted, not measured: a balance is shown whole, never compacted. */
   const formatCredits = (value: number) => value.toLocaleString('en-US')
@@ -65,26 +65,112 @@ module
    */
   const formatNet = (net: number) => (net < 0 ? `−${formatPeso(-net)}` : formatPeso(net))
 
-  const formatHits = (hits: number) => (hits === 1 ? '1 hit' : `${hits} hits`)
-
   // A read that has not answered is not an account where nothing happened, so
   // the two states are never given the same sentence.
   const UNREAD_MOVEMENTS = 'Your credit movements have not been read on this load.'
   const UNREAD_PLAYS = 'Your practice draws have not been read on this load.'
-  const UNREAD_TICKETS = 'Your tickets have not been read on this load.'
 
   // A ticket's state is carried by the word, with colour only as a second cue.
-  const TICKET_STATUS_TONE: Record<MyTicket['status'], string> = {
+  const TICKET_STATUS_TONE: Record<ActivityTicket['status'], string> = {
     pending: 'bg-orange-500/15 text-orange-700 dark:text-orange-200',
     won: 'bg-chart-good/15 text-emerald-700 dark:text-emerald-400',
     lost: 'bg-foreground/5 text-muted-foreground'
   }
 
-component TicketReading
-  props { label, value, className }: { label: string; value: string; className?: string }
-  div(className={cn('min-w-0', className)})
-    dt(className={cn(readingLabelClass, 'text-[9px] mb-0.5 lg:sr-only')}) #{label}
-    dd(className='text-xs tabular-nums sm:text-sm text-foreground') #{value}
+  const ACTIVITY_COLUMNS: Array<ColumnDef<typeof features, ActivityTicket>> = [
+    {
+      id: 'picks', header: createHeader('Picks'), accessorFn: (ticket) => ticket.numbers.join(' '),
+      cell: ({ row }) => createElement(TicketNumbers, { numbers: row.original.numbers, matches: row.original.drawnNumbers }),
+      sortFn: sortFn_text, size: 112
+    },
+    {
+      id: 'drawn', header: createHeader('Drawn'), accessorFn: (ticket) => ticket.drawnNumbers?.join(' '),
+      cell: ({ row }) => createElement(TicketNumbers, {
+        numbers: row.original.drawnNumbers,
+        fallback: row.original.status === 'pending' ? '—' : 'Result unavailable'
+      }),
+      sortFn: sortFn_text, sortUndefined: 'last', size: 204
+    },
+    {
+      id: 'status', header: createHeader('Status'), accessorFn: (ticket) => ticket.status,
+      cell: ({ row }) => createElement('span', { className: cn(chipClass, TICKET_STATUS_TONE[row.original.status]) }, row.original.status),
+      sortFn: sortFn_text, size: 100
+    },
+    {
+      id: 'hits', header: createHeader('Hits'), accessorFn: (ticket) => ticket.status === 'pending' ? undefined : ticket.hits,
+      cell: ({ getValue }) => getValue<number | undefined>() ?? '—',
+      sortFn: sortFn_basic, sortUndefined: 'last', size: 72
+    },
+    {
+      id: 'draw', header: createHeader('Draw date'),
+      accessorFn: (ticket) => ticket.drawDate ? `${ticket.drawDate} ${ticket.drawTime ?? ''}` : undefined,
+      cell: ({ row }) => formatDraw(row.original.drawDate, row.original.drawTime),
+      sortFn: sortFn_basic, sortUndefined: 'last', size: 180
+    },
+    {
+      id: 'stake', header: createHeader('Stake'), accessorFn: (ticket) => ticket.cost,
+      cell: ({ row }) => formatPeso(row.original.cost), sortFn: sortFn_basic, size: 100
+    },
+    {
+      id: 'payout', header: createHeader('Payout'), accessorFn: (ticket) => ticket.status === 'lost' ? 0 : ticket.prizeWon ?? undefined,
+      cell: ({ row, getValue }) => {
+        const payout = getValue<number | undefined>()
+        return createElement('span', { className: row.original.status === 'won' ? POSITIVE_TONE : 'text-muted-foreground' },
+          payout === undefined ? '—' : formatPeso(payout))
+      },
+      sortFn: sortFn_basic, sortUndefined: 'last', size: 112
+    },
+    {
+      id: 'bought', header: createHeader('Bought'), accessorFn: (ticket) => ticket.createdAt,
+      cell: ({ row }) => boughtFormatter.format(row.original.createdAt),
+      sortFn: sortFn_basic, enableGlobalFilter: false, size: 212
+    }
+  ]
+
+component TicketNumbers
+  props { numbers, matches, fallback }: { numbers: number[] | null; matches?: number[] | null; fallback?: string }
+  if numbers?.length
+    div(className='flex flex-wrap gap-1')
+      each number in numbers key number
+        if matches?.includes(number)
+          mark(className={cn(ticketNumberClass, 'bg-chart-good/15 font-semibold', POSITIVE_TONE)})
+            | #{number}
+            span(className='sr-only') &nbsp;matched
+        else
+          span(className={cn(ticketNumberClass, 'bg-foreground/5')}) #{number}
+  else
+    span(className='text-muted-foreground') #{fallback}
+
+component TicketActivityTable
+  props { game }: { game: GameId }
+  setup const { tickets, hasError, canLoadMore, isLoadingMore, loadMore, retry } = useTicketActivity(game)
+  if tickets !== undefined
+    NuqsAdapter
+      DataTable(
+        ~ columns={ACTIVITY_COLUMNS}
+        ~ data={tickets}
+        ~ getRowId={(ticket: ActivityTicket) => ticket.ticketId}
+        ~ initialSorting={[{ id: 'bought', desc: true }]}
+        ~ persistPage={false}
+        ~ title={`${GAMES[game].name} ticket activity`}
+        ~ showHeader={false}
+        ~ urlKeyPrefix={`activity-${GAMES[game].pool}-`}
+        ~ rowClassName='normal-case tabular-nums'
+        ~ viewportClassName='max-h-[min(65dvh,36rem)] w-full'
+        ~ emptyTitle='No tickets yet'
+        ~ emptyDescription={`You haven’t bought any ${GAMES[game].name} tickets yet.`}
+        ~ )
+  if hasError
+    div(className='flex flex-wrap items-center justify-between gap-3' role='status')
+      p(className='text-sm text-muted-foreground') Could not read your ticket history.
+      button(type='button' className={activityButtonClass} onClick={retry}) Retry
+  elseif tickets === undefined
+    div(className='flex items-center gap-3 py-8' role='status')
+      Icon(name='spinner' size={16} className='animate-spin text-muted-foreground')
+      p(className='text-sm text-muted-foreground') Reading your tickets…
+  elseif canLoadMore || isLoadingMore
+    div(className='flex justify-end')
+      button(type='button' className={activityButtonClass} disabled={isLoadingMore} onClick={loadMore}) #{isLoadingMore ? 'Loading older tickets…' : 'Load older tickets'}
 
 component WalletMovements
   props { entries, now }: { entries: Movement[]; now: number }
@@ -138,7 +224,6 @@ setup
   const wallet = useConvexQuery(api.ledger.q.myWallet, {}, { enabled: isSignedIn })
   const movements = useConvexQuery(api.ledger.q.myLedgerHistory, MOVEMENT_ARGS, { enabled: isSignedIn })
   const myHouses = useConvexQuery(api.accounts.q.myHouses, {}, { enabled: isSignedIn })
-  const tickets = useConvexQuery(api.tickets.q.mine, TICKETS_ARGS, { enabled: isSignedIn })
   const claimableTopups = useConvexQuery(api.money.topups.claimable, {}, { enabled: isSignedIn })
   // A claimed top-up lands in the house's float, not in the caller's own
   // wallet, so the Wallet tab reads both. Empty for anyone who fronts no house.
@@ -175,16 +260,6 @@ setup
   // landing, so an account with credits and draws must not be told in it that
   // nothing has ever happened on it.
   const hasReadMovements = movements !== undefined
-  const hasReadTickets = tickets !== undefined
-  const ticketRows = tickets ?? EMPTY_TICKETS
-  const pendingTicketCount = ticketRows.filter((ticket) => ticket.status === 'pending').length
-  const ticketsMeta = !hasReadTickets
-    ? 'Not read yet'
-    : ticketRows.length === 0
-      ? 'No tickets'
-      : pendingTicketCount > 0
-        ? `Newest ${formatCount(ticketRows.length)} · ${formatCount(pendingTicketCount)} pending`
-        : `Newest ${formatCount(ticketRows.length)}`
 
   // Identity comes from Firebase first: it is there on a deployment with no
   // Convex client, and before `ensureCurrent` has written the `users` row.
@@ -218,9 +293,8 @@ setup
   const tabs: TabItem[] = [
     ...(hasBankers ? [{ id: 'bankers', label: topupsToClaim.length > 0 ? `Bankers (${topupsToClaim.length})` : 'Bankers' }] : []),
     { id: 'wallet', label: 'Wallet' },
-    { id: 'tickets', label: 'Tickets' },
+    { id: 'activity', label: 'Activity' },
     // { id: 'practice', label: 'Practice' },
-    { id: 'plays', label: 'Recent plays' },
     // { id: 'real', label: 'Real plays' }
   ]
   // Null until the reader picks one; a pick that has since disappeared (the
@@ -233,7 +307,8 @@ setup
         ? 'bankers'
         : 'wallet'
 
-  const recentTickets = useConvexQuery(api.tickets.q.mine, RECENT_TICKETS_ARGS, { enabled: isSignedIn && activeTab === 'plays' })
+  const [selectedGame, setSelectedGame] = useState<string>(GAME_IDS[0])
+  const activityGame = GAME_IDS.find((game) => game === selectedGame) ?? GAME_IDS[0]
   const plays = useConvexQuery(api.plays.q.mine, PLAYS_ARGS, { enabled: isSignedIn && activeTab === 'practice' })
   const hasReadPlays = plays !== undefined
   const stats = readPracticeStats(plays ?? EMPTY_PLAYS)
@@ -513,71 +588,16 @@ section(className='overview-page relative min-w-0 pt-4 [overflow-wrap:anywhere] 
                     ~ caption={`Tickets by numbers matched. Counted from the ticket detail each draw stores — at most ${formatCount(TICKET_DETAIL_LIMIT)} tickets of a draw — so a larger draw is represented by those rather than by every ticket it held.`}
                     ~ )
 
-        elseif activeTab === 'tickets'
-          // Panel(title='Tickets' collapsible={false} description='Tickets you bought with credits, newest first. 1 credit is worth ₱1.' meta={ticketsMeta})
-          div
-            if ticketRows.length === 0
-              Blank(message={hasReadTickets ? 'You have not bought a ticket yet.' : UNREAD_TICKETS})
-            else
-              fragment
-                div(aria-hidden='true' className={cn('hidden items-center gap-x-3 pb-2 xl:grid', ticketColumns)})
-                  span(className={readingLabelClass}) Game
-                  span(className={readingLabelClass}) Numbers
-                  span(className={readingLabelClass}) Status
-                  span(className={readingLabelClass}) Draw
-                  span(className={cn(readingLabelClass, 'text-right')}) Stake
-                  span(className={cn(readingLabelClass, 'text-right')}) Payout
-                  span(className={cn(readingLabelClass, 'text-right')}) Bought
-                ul(className='overview-feed')
-                  each ticket in ticketRows key ticket.ticketId
-                    li(className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3', ticketColumns)})
-                      p(className='col-start-1 row-start-1 min-w-0 text-sm font-medium text-foreground xl:col-auto xl:row-auto') #{GAMES[ticket.game].name}
-                      div(role='group' aria-label='Ticket numbers' className='col-span-2 row-start-2 flex min-w-0 flex-wrap gap-2 xl:col-span-1 xl:row-auto')
-                        each n in ticket.numbers key n
-                          span(className='grid size-8 shrink-0 place-items-center rounded-full bg-foreground text-sm font-medium text-background xl:size-9 xl:text-base') #{n}
-                      span(className={cn(chipClass, TICKET_STATUS_TONE[ticket.status], 'col-start-2 row-start-1 justify-self-end xl:col-auto xl:row-auto xl:justify-self-start')}) #{ticket.status}
-                      dl(className='col-span-2 row-start-3 grid grid-cols-2 gap-x-3 gap-y-2 xl:contents')
-                        TicketReading(label='Draw' value={formatDraw(ticket.drawDate, ticket.drawTime)} className='font-mono text-muted-foreground whitespace-nowrap')
-                        TicketReading(label='Stake' value={`₱${formatCredits(ticket.cost)}`} className='text-right text-foreground')
-                        TicketReading(label='Payout' value={`₱${formatCredits(ticket.cost * 360)}`} className='text-muted-foreground xl:text-right')
-                        TicketReading(label='Bought' value={formatRelativeTime(ticket.createdAt, now)} className='text-right font-mono text-muted-foreground whitespace-nowrap')
-        elseif activeTab === 'plays'
-          Panel(title='Recent plays' collapsible={false} meta={recentTickets?.length ? `${formatCount(recentTickets.length)} settled ${recentTickets.length === 1 ? 'ticket' : 'tickets'}` : undefined})
-            if recentTickets === undefined
-              Blank(message={UNREAD_TICKETS})
-            elseif recentTickets.length === 0
-              Blank(message='Your tickets will appear here once their draws settle.')
-            else
-              ul(className='overview-feed')
-                each ticket in recentTickets key ticket.ticketId
-                  li(className='grid min-w-0 grid-cols-2 items-center gap-x-3 gap-y-2 lg:flex lg:gap-4')
-                    div(className='col-span-2 min-w-0 lg:flex-1')
-                      div(className='flex flex-wrap items-center gap-x-2 gap-y-1')
-                        p(className='text-sm font-medium text-foreground') #{GAMES[ticket.game].name}
-                        span(className={cn(chipClass, TICKET_STATUS_TONE[ticket.status])}) #{ticket.status}
-                      dl(className='mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 font-mono text-xs')
-                        dt(className='text-muted-foreground') Picks
-                        dd(className='flex flex-wrap gap-1')
-                          each n in ticket.numbers key n
-                            scope
-                              setup const hit = ticket.drawnNumbers?.includes(n) === true
-                              span(className={cn(recentTicketNumberClass, hit ? 'bg-chart-good/15 font-semibold text-emerald-700 dark:text-emerald-400' : 'bg-raised text-foreground')})
-                                | #{n}
-                                // if hit
-                                //   Icon(name='check' label='matched' size={12})
-                        dt(className='text-muted-foreground') Drawn
-                        if ticket.drawnNumbers?.length
-                          dd(className='flex flex-wrap gap-1')
-                            each n in ticket.drawnNumbers key n
-                              span(className={cn(recentTicketNumberClass, 'bg-foreground/5 text-muted-foreground')}) #{n}
-                        else
-                          dd(className='text-muted-foreground') Result unavailable
-                    div(className='portrait:w-full space-y-2')
-                      p(className='font-mono text-xs text-muted-foreground/60 whitespace-nowrap text-left lg:text-right') #{formatDraw(ticket.drawDate, ticket.drawTime)}
-                      div(className='flex items-center gap-2 whitespace-nowrap')
-                        span(className='text-right font-mono text-xs tabular-nums text-muted-foreground lg:min-w-12') #{formatHits(ticket.hits)}
-                        span(className='font-mono text-xs tabular-nums text-muted-foreground lg:text-right') Stake #{formatPeso(ticket.cost)}
-                        span(className={cn('text-right font-mono text-xs tabular-nums', ticket.status === 'won' ? POSITIVE_TONE : 'text-muted-foreground')}) Payout #{formatPeso(ticket.prizeWon ?? 0)}
+        elseif activeTab === 'activity'
+          div(className='grid min-w-0 gap-4')
+            Tabs(
+              ~ activeId={activityGame}
+              ~ items={ACTIVITY_TABS}
+              ~ onSelect={setSelectedGame}
+              ~ label='Activity by game'
+              ~ className='w-full min-w-0 justify-self-start gap-1 md:max-w-xs [&>[data-tab]]:min-h-11'
+              ~ )
+            TicketActivityTable(key={activityGame} game={activityGame})
         else
           Panel(title='Real plays' collapsible={false} description='Tickets bought with credits, once they can be bought.' meta='Not yet playable')
             Blank(message='Credit-backed tickets are still being built. When they ship, every ticket you buy with credits is listed here with the draw it was entered in and what it settled for.')

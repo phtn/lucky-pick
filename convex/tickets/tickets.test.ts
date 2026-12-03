@@ -98,6 +98,46 @@ test('drawn tickets include wins and losses, ordered by draw date before the lim
   expect(await t.withIdentity(ben).query(api.tickets.q.mine, { drawn: true })).toEqual([])
 })
 
+test('activity pages the caller’s tickets by game and purchase time with results for settled tickets', async () => {
+  const { t, accountId, anaId } = await setup()
+  const drawDate = '2026-11-24'
+  const drawnNumbers = [6, 5, 4, 3, 2, 1]
+  const { pending, lost, won, legacy, otherGame } = await t.run(async (ctx) => {
+    const ticket = { userId: anaId, accountId, game: '6/42' as const, betType: 2 as const, numbers: [6, 10], cost: 25 }
+    await ctx.db.insert('historicalResults', {
+      drawId: `lotto:${drawDate}`, game: 'lotto', date: drawDate, time: '9PM', numbers: drawnNumbers,
+      rawNumbers: null, jackpotCents: 0, winners: 0, importedBy: 'test', importedAt: 0
+    })
+    const lost = await ctx.db.insert('tickets', { ...ticket, drawDate, status: 'lost', hits: 1, createdAt: 3 })
+    const pending = await ctx.db.insert('tickets', { ...ticket, drawDate, status: 'pending', hits: 0, createdAt: 4 })
+    const legacy = await ctx.db.insert('tickets', { ...ticket, status: 'lost', hits: 0, createdAt: 1 })
+    const won = await ctx.db.insert('tickets', {
+      ...ticket, drawDate, numbers: [5, 6], status: 'won', hits: 2, prizeWon: 900, createdAt: 2
+    })
+    const otherGame = await ctx.db.insert('tickets', { ...ticket, game: '6/45', status: 'pending', hits: 0, createdAt: 5 })
+    return { pending, lost, won, legacy, otherGame }
+  })
+
+  const client = t.withIdentity(ana)
+  const first = await client.query(api.tickets.q.activity, { game: '6/42', paginationOpts: { cursor: null, numItems: 2 } })
+  expect(first.isDone).toBe(false)
+  expect(first.page).toMatchObject([
+    { ticketId: pending, status: 'pending', drawnNumbers: null },
+    { ticketId: lost, status: 'lost', numbers: [6, 10], drawnNumbers }
+  ])
+  const next = await client.query(api.tickets.q.activity, { game: '6/42', paginationOpts: { cursor: first.continueCursor, numItems: 3 } })
+  expect(next.isDone).toBe(true)
+  expect(next.page).toMatchObject([
+    { ticketId: won, status: 'won', prizeWon: 900, drawnNumbers },
+    { ticketId: legacy, status: 'lost', drawDate: null, drawnNumbers: null }
+  ])
+
+  const args = { game: '6/45' as const, paginationOpts: { cursor: null, numItems: 2 } }
+  expect((await client.query(api.tickets.q.activity, args)).page).toMatchObject([{ ticketId: otherGame }])
+  expect((await t.withIdentity(ben).query(api.tickets.q.activity, args)).page).toEqual([])
+  await expect(t.query(api.tickets.q.activity, args)).rejects.toThrow('Unauthorized.')
+})
+
 test('recentWinners merges the five newest winning tickets across the banker’s usable houses', async () => {
   const { t, accountId, anaId } = await setup()
   const secondHouse = await t.withIdentity(god).mutation(api.accounts.m.create, {
