@@ -81,7 +81,7 @@ module
     {
       id: 'picks', header: createHeader('Picks'), accessorFn: (ticket) => ticket.numbers.join(' '),
       cell: ({ row }) => createElement(TicketNumbers, { numbers: row.original.numbers, matches: row.original.drawnNumbers }),
-      sortFn: sortFn_text, size: 112
+      sortFn: sortFn_text, size: 120
     },
     {
       id: 'drawn', header: createHeader('Drawn'), accessorFn: (ticket) => ticket.drawnNumbers?.join(' '),
@@ -89,7 +89,7 @@ module
         numbers: row.original.drawnNumbers,
         fallback: row.original.status === 'pending' ? '—' : 'Result unavailable'
       }),
-      sortFn: sortFn_text, sortUndefined: 'last', size: 204
+      sortFn: sortFn_text, sortUndefined: 'last', size: 240
     },
     {
       id: 'status', header: createHeader('Status'), accessorFn: (ticket) => ticket.status,
@@ -99,17 +99,17 @@ module
     {
       id: 'hits', header: createHeader('Hits'), accessorFn: (ticket) => ticket.status === 'pending' ? undefined : ticket.hits,
       cell: ({ getValue }) => getValue<number | undefined>() ?? '—',
-      sortFn: sortFn_basic, sortUndefined: 'last', size: 72
+      sortFn: sortFn_basic, sortUndefined: 'last', size: 120
     },
     {
       id: 'draw', header: createHeader('Draw date'),
       accessorFn: (ticket) => ticket.drawDate ? `${ticket.drawDate} ${ticket.drawTime ?? ''}` : undefined,
       cell: ({ row }) => formatDraw(row.original.drawDate, row.original.drawTime),
-      sortFn: sortFn_basic, sortUndefined: 'last', size: 180
+      sortFn: sortFn_basic, sortUndefined: 'last', size: 240
     },
     {
       id: 'stake', header: createHeader('Stake'), accessorFn: (ticket) => ticket.cost,
-      cell: ({ row }) => formatPeso(row.original.cost), sortFn: sortFn_basic, size: 100
+      cell: ({ row }) => formatPeso(row.original.cost), sortFn: sortFn_basic, size: 140
     },
     {
       id: 'payout', header: createHeader('Payout'), accessorFn: (ticket) => ticket.status === 'lost' ? 0 : ticket.prizeWon ?? undefined,
@@ -118,12 +118,12 @@ module
         return createElement('span', { className: row.original.status === 'won' ? POSITIVE_TONE : 'text-muted-foreground' },
           payout === undefined ? '—' : formatPeso(payout))
       },
-      sortFn: sortFn_basic, sortUndefined: 'last', size: 112
+      sortFn: sortFn_basic, sortUndefined: 'last', size: 120
     },
     {
       id: 'bought', header: createHeader('Bought'), accessorFn: (ticket) => ticket.createdAt,
       cell: ({ row }) => boughtFormatter.format(row.original.createdAt),
-      sortFn: sortFn_basic, enableGlobalFilter: false, size: 212
+      sortFn: sortFn_basic, enableGlobalFilter: false, size: 240
     }
   ]
 
