@@ -136,7 +136,7 @@ test('rejects overdraft on a floor-0 wallet', async () => {
 
   await t.run((ctx) => post(ctx, input('mint:1', [leg(issuance, -300), leg(floatA, 300)])))
   await expect(
-    t.run((ctx) => post(ctx, input('move:1', [leg(floatA, -301), leg(floatB, 301)], { kind: 'allocate' })))
+    t.run((ctx) => post(ctx, input('move:1', [leg(floatA, -301), leg(floatB, 301)], { kind: 'ticketCapture' })))
   ).rejects.toThrow('This wallet holds 300 credits, so it cannot give up 301.')
 
   expect(await counts(t)).toEqual({ txns: 1, entries: 2 })

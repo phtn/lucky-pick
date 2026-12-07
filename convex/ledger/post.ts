@@ -2,6 +2,7 @@ import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import type { LedgerKind, LedgerRef, WalletBucket } from './d'
+import { allocatableFloat } from './wallets'
 
 /**
  * The only code that changes a wallet balance. It runs inside the caller's
@@ -27,7 +28,7 @@ export type PostInput = {
 
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200
 // A win settles stake and prize in one transaction; 16 leaves room for that with margin.
-const MAX_LEGS = 16
+export const MAX_LEDGER_LEGS = 16
 
 /**
  * Fields are listed explicitly so the hash depends on what was asked for, not
@@ -47,8 +48,8 @@ const hashPayload = async ({ kind, accountId, ref, legs }: PostInput) => {
 }
 
 const validateLegs = (legs: Leg[]) => {
-  if (legs.length < 1 || legs.length > MAX_LEGS) {
-    throw new ConvexError(`A transaction needs between 1 and ${MAX_LEGS} legs.`)
+  if (legs.length < 1 || legs.length > MAX_LEDGER_LEGS) {
+    throw new ConvexError(`A transaction needs between 1 and ${MAX_LEDGER_LEGS} legs.`)
   }
   if (legs.some((leg) => !Number.isSafeInteger(leg.amount) || leg.amount === 0)) {
     throw new ConvexError('Every leg must move a whole, non-zero number of credits.')
@@ -102,11 +103,19 @@ export async function post(
     return state[leg.bucket]
   })
 
-  // Limits apply to the final state only: a win moves the stake out of `held`
-  // and the prize out of earnings in one transaction, and the order of its legs
-  // must not decide whether it settles.
+  // Limits apply to the final state of the entire posting.
   for (const [id, wallet] of wallets) {
     const final = running.get(id)!
+    if (input.kind === 'allocate' && wallet.kind === 'partnerFloat') {
+      const allocatable = allocatableFloat(wallet)
+      const amount = wallet.available - final.available
+      if (amount > allocatable) {
+        const format = (credits: number) => credits.toLocaleString('en-US')
+        throw new ConvexError(wallet.payoutBuffer
+          ? `The house can allocate ${format(allocatable)} credits after reserving ${format(wallet.payoutBuffer)} for payouts.`
+          : `The house holds ${format(allocatable)} credits, so it cannot give ${format(amount)}.`)
+      }
+    }
     if (!Number.isSafeInteger(final.available) || !Number.isSafeInteger(final.held)) {
       throw new ConvexError('This wallet cannot hold that many credits.')
     }
@@ -169,7 +178,7 @@ export async function reverse(
   const entries = await ctx.db
     .query('ledgerEntries')
     .withIndex('by_txnId', (q) => q.eq('txnId', txn._id))
-    .take(MAX_LEGS)
+    .take(MAX_LEDGER_LEGS)
 
   return await post(ctx, {
     kind: 'reversal',

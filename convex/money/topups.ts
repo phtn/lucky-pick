@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values'
 import { canUseAccount } from '../../src/lib/accounts/accounts'
 import { CREDIT_CURRENCY, isTopupAmount } from '../../src/lib/money/credits'
+import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireAccountManager, requireGodIdentity, requireStaffIdentity } from '../accounts/helpers'
@@ -257,6 +258,7 @@ export const claim = mutation({
       claimedBy: identity.tokenIdentifier,
       updatedAt: now
     })
+    await ctx.scheduler.runAfter(0, internal.tickets.settle.retryFloatSettlements, { accountId: topup.accountId })
 
     return null
   }

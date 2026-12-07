@@ -327,12 +327,12 @@ section(className='flex min-h-0 flex-col')
           WalletTile(
             ~ label='Float'
             ~ value={formatWalletAvailable(detail.wallets.float)}
-            ~ detail={detail.wallets.float ? `${detail.wallets.float.held.toLocaleString('en-US')} held · ${detail.wallets.float.status}` : 'No float wallet'}
+            ~ detail={detail.wallets.float ? `${(detail.wallets.float.payoutBuffer ?? 0).toLocaleString('en-US')} CR payout buffer · ${detail.wallets.float.status}` : 'No float wallet'}
             ~ )
           WalletTile(
-            ~ label='Earnings'
+            ~ label='Total earnings'
             ~ value={formatWalletAvailable(detail.wallets.earnings)}
-            ~ detail={detail.wallets.earnings ? `${detail.wallets.earnings.held.toLocaleString('en-US')} held · ${detail.wallets.earnings.status}` : 'No earnings wallet'}
+            ~ detail={detail.wallets.earnings ? 'Accounting balance' : 'No earnings wallet'}
             ~ )
 
         if activeId === 'record'

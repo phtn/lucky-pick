@@ -10,7 +10,8 @@ import { isPlatformStaff } from '../lib/auth'
 import schema from '../schema'
 import { createPlayerDisplayReader, getUserByTokenIdentifier, playerDisplayFields } from '../users/q'
 import { ledgerKindSchema, MY_HISTORY_LIMIT, walletBucketSchema } from './d'
-import { findPartnerWallets, findUserWallet } from './wallets'
+import { MAX_LEDGER_LEGS } from './post'
+import { allocatableFloat, findPartnerWallets, findUserWallet } from './wallets'
 
 /** Staff read any account; everyone else must manage the one they are asking about. */
 const requireAccountReader = async (ctx: QueryCtx, accountId: Id<'accounts'>) => {
@@ -137,16 +138,22 @@ export const balanceForCurrentUser = query({
   }
 })
 
-/** A partner's two wallets, `null` for one that has not been used yet. */
+/** A partner's wallets and whether any winner is waiting for float. */
 export const partnerWallets = query({
   args: { accountId: v.id('accounts') },
   returns: v.object({
     float: v.union(schema.doc('wallets'), v.null()),
-    earnings: v.union(schema.doc('wallets'), v.null())
+    earnings: v.union(schema.doc('wallets'), v.null()),
+    hasPendingPayouts: v.boolean()
   }),
   handler: async (ctx, { accountId }) => {
     await requireAccountReader(ctx, accountId)
-    return await findPartnerWallets(ctx, accountId)
+    const wallets = await findPartnerWallets(ctx, accountId)
+    const pending = await ctx.db
+      .query('tickets')
+      .withIndex('by_accountId_and_awaitingFloat', (q) => q.eq('accountId', accountId).eq('awaitingFloat', true))
+      .first()
+    return { ...wallets, hasPendingPayouts: pending !== null }
   }
 })
 
@@ -365,7 +372,7 @@ export const playerAtMyHouse = query({
 
     return {
       houseName: account.name,
-      floatAvailable: float?.available ?? 0,
+      floatAvailable: float?.status === 'active' ? allocatableFloat(float) : 0,
       name: player.nickname ?? player.name ?? player.preferredUsername ?? 'Player',
       imageUrl: player.imageUrl ?? null,
       joinedAt: player.createdAt,
@@ -465,16 +472,19 @@ export const houseWalletEntries = query({
   }
 })
 
-/** Posted winner debits from the house's Earnings wallet, newest settlement first. */
+/** Posted winner debits, including historical payouts from Earnings. */
 export const houseWinnerPayouts = query({
   args: { accountId: v.id('accounts'), paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(historyEntryValidator.extend(playerDisplayFields)),
+  returns: paginationResultValidator(historyEntryValidator.extend({
+    ...playerDisplayFields,
+    payoutSource: v.union(v.literal('float'), v.literal('earnings'))
+  })),
   handler: async (ctx, { accountId, paginationOpts }) => {
     await requireAccountManager(ctx, accountId)
     requireLedgerPageSize(paginationOpts.numItems)
 
-    const { earnings } = await findPartnerWallets(ctx, accountId)
-    if (!earnings) return { page: [], isDone: true, continueCursor: '' }
+    const { float, earnings } = await findPartnerWallets(ctx, accountId)
+    if (!float && !earnings) return { page: [], isDone: true, continueCursor: '' }
     const winners = await ctx.db
       .query('tickets')
       .withIndex('by_accountId_and_status_and_settledAt', (q) => q.eq('accountId', accountId).eq('status', 'won'))
@@ -489,13 +499,15 @@ export const houseWinnerPayouts = query({
         .unique()
       if (!txn || txn.kind !== 'ticketCapture' || txn.accountId !== accountId) return null
 
-      const debit = await ctx.db
+      const entries = await ctx.db
         .query('ledgerEntries')
         .withIndex('by_txnId', (q) => q.eq('txnId', txn._id))
-        .filter((q) => q.and(q.eq(q.field('walletId'), earnings._id), q.lt(q.field('amount'), 0)))
-        .first()
+        .take(MAX_LEDGER_LEGS)
+      const debit = entries.find((entry) => entry.bucket === 'available' && entry.amount < 0 &&
+        (entry.walletId === float?._id || entry.walletId === earnings?._id))
       if (!debit) return null
-      return { ...historyEntry(debit, txn), ...await readPlayer(ticket.userId) }
+      const payoutSource = debit.walletId === float?._id ? 'float' as const : 'earnings' as const
+      return { ...historyEntry(debit, txn), ...await readPlayer(ticket.userId), payoutSource }
     }))
 
     return { ...winners, page: payouts.filter((payout) => payout !== null) }

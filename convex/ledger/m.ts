@@ -1,4 +1,5 @@
 import { ConvexError, v } from 'convex/values'
+import { internal } from '../_generated/api'
 import { mutation } from '../_generated/server'
 import { isTopupAmount } from '../../src/lib/money/credits'
 import { requireAccountManager, requireGodIdentity } from '../accounts/helpers'
@@ -58,17 +59,36 @@ export const setWalletStatus = mutation({
 
     // Not a balance change, so the one direct wallet patch allowed outside post().
     await ctx.db.patch('wallets', walletId, { status, updatedAt: Date.now() })
+    if (status === 'active' && wallet.status === 'frozen' && wallet.kind === 'partnerFloat' && wallet.accountId) {
+      await ctx.scheduler.runAfter(0, internal.tickets.settle.retryFloatSettlements, { accountId: wallet.accountId })
+    }
     return null
   }
 })
 
 const REQUEST_ID_MAX_LENGTH = 64
 
+/** Credits the banker sets aside from allocations for future winner payouts. */
+export const setPayoutBuffer = mutation({
+  args: { accountId: v.id('accounts'), amount: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { accountId, amount }) => {
+    await requireAccountManager(ctx, accountId)
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+      throw new ConvexError('Enter a nonnegative whole number of credits.')
+    }
+
+    const { float } = await getPartnerWallets(ctx, accountId)
+    await ctx.db.patch('wallets', float._id, { payoutBuffer: amount, updatedAt: Date.now() })
+    return null
+  }
+})
+
 /**
  * A banker hands credits from their house's float to one of its players. Only
  * the house's linked contact may, and only to someone who plays there: a user
- * who has chosen the house, or who already holds a wallet at it. The float
- * cannot go below zero, so a banker can give out only what the house holds.
+ * who has chosen the house, or who already holds a wallet at it. Allocations
+ * can spend the portion of the float above the winner payout buffer.
  *
  * `requestId` is made up by the client once per press of the button, so a
  * retried request replays the same movement instead of paying twice.
@@ -103,11 +123,6 @@ export const allocateToPlayer = mutation({
     }
 
     const { float } = await getPartnerWallets(ctx, accountId)
-    if (float.available < amount) {
-      throw new ConvexError(
-        `The house holds ${float.available.toLocaleString('en-US')} credits, so it cannot give ${amount.toLocaleString('en-US')}.`
-      )
-    }
     const wallet = await getUserWallet(ctx, accountId, userId)
 
     await post(ctx, {

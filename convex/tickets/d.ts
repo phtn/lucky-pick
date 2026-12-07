@@ -71,6 +71,8 @@ export const ticketFields = {
   hits: v.number(),
   /** What it paid, in whole credits. Absent until it has won something. */
   prizeWon: v.optional(v.number()),
+  /** A pending winner whose payout could not be debited from the float. */
+  awaitingFloat: v.optional(v.literal(true)),
   createdAt: v.number(),
   /**
    * The draw the ticket is entered in, as that draw's Manila calendar date

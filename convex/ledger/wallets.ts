@@ -3,6 +3,9 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { SystemWalletKey } from './d'
 
+export const allocatableFloat = (float: Pick<Doc<'wallets'>, 'available' | 'floor' | 'payoutBuffer'>) =>
+  Math.max(0, float.available - Math.max(float.floor ?? 0, float.payoutBuffer ?? 0))
+
 /**
  * Wallets are created on first use rather than up front, so an account or a
  * system key never needs a provisioning step to be postable. Creation starts
@@ -76,9 +79,9 @@ export const getPartnerWallets = async (
   }
 
   return {
-    // Float is spent by allocating it, so it cannot go below zero.
+    // Both allocations and prizes spend float, which cannot go below zero.
     float: found.float ?? (await create('partnerFloat', 0)),
-    // Earnings are unbounded below because a prize must always pay.
+    // Historical payouts and corrections can leave an earnings balance negative.
     earnings: found.earnings ?? (await create('partnerEarnings', null))
   }
 }

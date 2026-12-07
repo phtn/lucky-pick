@@ -73,6 +73,7 @@ export default defineSchema({
     .index('by_accountId_and_createdAt', ['accountId', 'createdAt'])
     .index('by_accountId_and_status_and_drawDate', ['accountId', 'status', 'drawDate'])
     .index('by_accountId_and_status_and_settledAt', ['accountId', 'status', 'settledAt'])
+    .index('by_accountId_and_awaitingFloat', ['accountId', 'awaitingFloat'])
     // What a house holds against one draw of one game.
     .index('by_accountId_and_game_and_drawDate', ['accountId', 'game', 'drawDate'])
     .index('by_accountId_and_game_and_drawDate_and_status', ['accountId', 'game', 'drawDate', 'status'])

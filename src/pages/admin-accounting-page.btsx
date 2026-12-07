@@ -1,10 +1,13 @@
-import { useState } from 'octane'
+import { useId, useState } from 'octane'
+import { useField, useForm, useSelector } from '@octanejs/tanstack-form'
 import { Masthead, StatTile } from '@/components/overview'
 import Button from '@/components/ui/button.btsx'
+import Input from '@/components/ui/input.btsx'
 import TabPanel, { TabPanelContent, TabPanelList, TabPanelTrigger } from '@/components/ui/tab-panel.btsx'
 import { useConvexQueryState } from '@/hooks/use-convex-query'
 import { canUseAccount } from '@/lib/accounts/accounts'
 import { LEDGER_KIND_LABEL } from '@/lib/asgard/account-detail'
+import { convexClient } from '@/lib/convex-client'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { Icon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -28,6 +31,7 @@ module
   const entryLabel = (entry: Entry) => entry.kind === 'ticketCapture'
     ? entry.amount < 0 ? 'Winner payout' : 'Stake received'
     : LEDGER_KIND_LABEL[entry.kind]
+  const bufferAmount = (value: string) => /^\d+$/.test(value) ? Number(value) : NaN
 
 component AccountingReadState
   props { label, retry }: { label: string; retry?: () => void }
@@ -64,7 +68,9 @@ component WalletLedger
               th(scope='col' className={headClass}) Date (Manila)
               th(scope='col' className={headClass}) Transaction
               if payouts
-                th(scope='col' className={headClass}) Paid to
+                fragment
+                  th(scope='col' className={headClass}) Paid to
+                  th(scope='col' className={headClass}) Source
               th(scope='col' className={headClass}) Bucket
               if !payouts
                 th(scope='col' className={cn(headClass, 'text-right')}) Credit
@@ -80,14 +86,16 @@ component WalletLedger
                   if entry.memo
                     p(className='mt-0.5 whitespace-normal break-words text-xs text-muted-foreground') #{entry.memo}
                 if payouts
-                  td(className='min-w-40 px-4 py-3')
-                    div(className='flex items-center gap-2.5')
-                      if 'playerImageUrl' in entry && entry.playerImageUrl
-                        img(src={entry.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-7 shrink-0 rounded-full border object-cover')
-                      else
-                        div(className='grid size-7 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground' aria-hidden='true')
-                          Icon(name='person' size={14})
-                      span(className='break-words font-medium text-foreground') #{'playerName' in entry ? entry.playerName : 'Player'}
+                  fragment
+                    td(className='min-w-40 px-4 py-3')
+                      div(className='flex items-center gap-2.5')
+                        if 'playerImageUrl' in entry && entry.playerImageUrl
+                          img(src={entry.playerImageUrl} alt='' referrerPolicy='no-referrer' className='size-7 shrink-0 rounded-full border object-cover')
+                        else
+                          div(className='grid size-7 shrink-0 place-items-center rounded-full bg-foreground/5 text-muted-foreground' aria-hidden='true')
+                            Icon(name='person' size={14})
+                        span(className='break-words font-medium text-foreground') #{'playerName' in entry ? entry.playerName : 'Player'}
+                    td(className='px-4 py-3 text-muted-foreground') #{'payoutSource' in entry && entry.payoutSource === 'earnings' ? 'Earnings' : 'Float'}
                 td(className='px-4 py-3 capitalize text-muted-foreground') #{entry.bucket}
                 if !payouts
                   td(className={cn(amountClass, entry.amount > 0 ? positiveClass : 'text-muted-foreground')}) #{entry.amount > 0 ? formatCredits(entry.amount) : '—'}
@@ -100,6 +108,46 @@ component WalletLedger
         Button(type='button' size='sm' variant='outline' disabled={cursors.length === 1} onClick={() => setCursors(cursors.slice(0, -1))}) Previous
         Button(type='button' size='sm' variant='outline' disabled={!entries || entries.isDone} onClick={() => entries && setCursors([...cursors, entries.continueCursor])}) Next
 
+component PayoutBufferForm
+  props { accountId, savedAmount }: { accountId: Id<'accounts'>; savedAmount: number }
+  setup
+    const inputId = useId()
+    const hintId = `${inputId}-hint`
+    const [error, setError] = useState<string | null>(null)
+    const form = useForm({
+      defaultValues: { amount: String(savedAmount) },
+      onSubmit: async ({ value }) => {
+        if (!convexClient) return
+        setError(null)
+        try {
+          await convexClient.mutation(api.ledger.m.setPayoutBuffer, { accountId, amount: bufferAmount(value.amount) })
+        } catch (caught) {
+          const data = (caught as { data?: unknown }).data
+          setError(typeof data === 'string' ? data : 'Could not save the winner payout buffer. Try again.')
+        }
+      }
+    })
+    const field = useField({ form, name: 'amount' })
+    const isSubmitting = useSelector(form.store, (state) => state.isSubmitting)
+    const amount = bufferAmount(field.state.value)
+    const valid = Number.isSafeInteger(amount)
+    const canSave = valid && amount !== savedAmount && !isSubmitting
+    const save = (event: Event) => {
+      event.preventDefault()
+      if (canSave) void form.handleSubmit()
+    }
+
+  form(className='grid gap-2 rounded-lg border border-border/70 px-4 py-3' onSubmit={save})
+    label(htmlFor={inputId} className='text-sm font-medium') Winner payout buffer
+    p(id={hintId} className='text-sm text-muted-foreground') Allocations can use credits above this amount. Winner payouts can use the full float balance.
+    div(className='flex flex-wrap items-center gap-2')
+      Input(id={inputId} inputMode='numeric' className='w-36' aria-describedby={hintId} aria-invalid={!valid} value={field.state.value} onInput={(event: Event) => field.handleChange((event.currentTarget as HTMLInputElement).value)} onBlur={field.handleBlur})
+      Button(type='submit' size='sm' disabled={!canSave}) #{isSubmitting ? 'Saving…' : 'Save buffer'}
+    if !valid
+      p(className='text-sm text-destructive' role='alert') Enter a nonnegative whole number of credits.
+    if error
+      p(className='text-sm text-destructive' role='alert') #{error}
+
 component HouseAccounting
   props { accountId }: { accountId: Id<'accounts'> }
   setup
@@ -109,9 +157,13 @@ component HouseAccounting
     if wallets === undefined
       AccountingReadState(label={error ? 'Could not load wallet balances.' : 'Reading wallet balances…'} retry={error ? retry : undefined})
     else
-      div(className='overview-stats grid sm:grid-cols-2')
-        StatTile(hero label='Earnings available' value={balance(wallets.earnings)} caption='Ticket stakes go in and winner payouts come out.')
-        StatTile(label='Float available' value={balance(wallets.float)} caption='Credits available to allocate to players.')
+      fragment
+        div(className='overview-stats grid sm:grid-cols-2')
+          StatTile(hero label='Float balance' value={balance(wallets.float)} caption='Funds winner payouts and player allocations.')
+          StatTile(label='Total earnings' value={balance(wallets.earnings)} caption='Accounting balance where settled ticket stakes are recorded.')
+        if wallets.hasPendingPayouts
+          p(className='rounded-lg border border-border/70 px-4 py-3 text-sm text-foreground' role='status') Winner payouts are waiting for an active float with enough credits.
+        PayoutBufferForm(key={wallets.float?.payoutBuffer ?? 0} accountId={accountId} savedAmount={wallets.float?.payoutBuffer ?? 0})
 
     TabPanel(defaultValue='payouts' className='space-y-4')
       TabPanelList(aria-label='Accounting transactions' activateOnFocus)

@@ -1,9 +1,8 @@
 import { v } from 'convex/values'
 
 /**
- * Who a wallet belongs to. A partner has two: `partnerFloat` is credits bought
- * to hand out, `partnerEarnings` is what its draws have won from players.
- * Keeping them apart is what stops a partner paying itself out of float.
+ * A partner's float funds allocations and winner payouts. Earnings records
+ * captured stakes and retains historical ledger entries.
  */
 export const walletKindSchema = v.union(
   v.literal('user'),
@@ -49,9 +48,9 @@ export const ledgerRefSchema = v.union(
 
 /**
  * `available` and `held` are whole credits and only `post()` writes them.
- * `floor` is the lowest `available` may go: 0 for anything a person spends
- * from, `null` (unbounded) for issuance and partner earnings, because a prize
- * must always pay. Partner risk is capped upstream, per draw, instead.
+ * `floor` is the lowest `available` may go. Earnings keep an unbounded floor
+ * to accommodate historical debits and corrections. A float's payout buffer
+ * limits player allocations while remaining spendable for prizes.
  */
 export const walletFields = {
   kind: walletKindSchema,
@@ -61,6 +60,7 @@ export const walletFields = {
   available: v.number(),
   held: v.number(),
   floor: v.union(v.number(), v.null()),
+  payoutBuffer: v.optional(v.number()),
   status: walletStatusSchema,
   createdAt: v.number(),
   updatedAt: v.number()

@@ -5,7 +5,9 @@ import { GAMES } from '../../src/lib/games'
 import { api, internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { auditWallets } from '../ledger/audit'
-import { god, member } from '../lib/testIdentities'
+import { post } from '../ledger/post'
+import { findUserWallet, getPartnerWallets } from '../ledger/wallets'
+import { god, godB, member } from '../lib/testIdentities'
 import schema from '../schema'
 import { SETTLE_BATCH, ticketPrize } from './settle'
 
@@ -50,7 +52,8 @@ const balances = (t: T, accountId: Id<'accounts'>, anaId: Id<'users'>) =>
     const wallets = await ctx.db.query('wallets').collect()
     const player = wallets.find((w) => w.accountId === accountId && w.userId === anaId)!
     const earnings = wallets.find((w) => w.accountId === accountId && w.kind === 'partnerEarnings')
-    return { available: player.available, held: player.held, earnings: earnings?.available ?? 0 }
+    const float = wallets.find((w) => w.accountId === accountId && w.kind === 'partnerFloat')!
+    return { available: player.available, held: player.held, earnings: earnings?.available ?? 0, float: float.available }
   })
 
 /** `2099-11-20` → `11/20/2099`, the form a pasted PCSO row carries. */
@@ -88,7 +91,7 @@ test('a new result settles every ticket in its draw, moving stakes and prizes th
   await buy(t, [[1, 2]], 2)
   const tickets = await t.withIdentity(ana).query(api.tickets.q.mine, {})
   const drawDate = tickets[0]!.drawDate!
-  expect(await balances(t, accountId, anaId)).toEqual({ available: 900, held: 100, earnings: 0 })
+  expect(await balances(t, accountId, anaId)).toEqual({ available: 900, held: 100, earnings: 0, float: 49_000 })
   expect(await t.withIdentity(ana).query(api.ledger.q.myLedgerHistory, { limit: 1 })).toMatchObject([
     { kind: 'ticketHold', amount: -25, balanceAfter: 900 }
   ])
@@ -114,7 +117,7 @@ test('a new result settles every ticket in its draw, moving stakes and prizes th
   expect(drawn.map((ticket) => ticket.drawnNumbers)).toEqual(Array.from({ length: 4 }, () => [6, 5, 4, 3, 2, 1]))
 
   const prizes = 10_000 + consolation + pick2
-  expect(await balances(t, accountId, anaId)).toEqual({ available: 900 + prizes, held: 0, earnings: 100 - prizes })
+  expect(await balances(t, accountId, anaId)).toEqual({ available: 900 + prizes, held: 0, earnings: 100, float: 49_000 - prizes })
   expect(await t.run((ctx) => auditWallets(ctx))).toEqual({ total: 0, mismatched: [] })
 
   const readEarnings = (cursor: string | null) => t.withIdentity(owner).query(api.ledger.q.houseWalletEntries, {
@@ -123,10 +126,10 @@ test('a new result settles every ticket in its draw, moving stakes and prizes th
   const recentEarnings = await readEarnings(null)
   expect(recentEarnings.isDone).toBe(false)
   expect(recentEarnings.page).toMatchObject([
-    { kind: 'ticketCapture', bucket: 'available', amount: -pick2, balanceAfter: 100 - prizes }
+    { kind: 'ticketCapture', bucket: 'available', amount: 25, balanceAfter: 100 }
   ])
   expect((await readEarnings(recentEarnings.continueCursor)).page).toMatchObject([
-    { kind: 'ticketCapture', bucket: 'available', amount: 25, balanceAfter: 100 - prizes + pick2 }
+    { kind: 'ticketCapture', bucket: 'available', amount: 25, balanceAfter: 75 }
   ])
 
   const readPayouts = (cursor: string | null) => t.withIdentity(owner).query(api.ledger.q.houseWinnerPayouts, {
@@ -135,7 +138,7 @@ test('a new result settles every ticket in its draw, moving stakes and prizes th
   const recentPayouts = await readPayouts(null)
   expect(recentPayouts.isDone).toBe(false)
   expect(recentPayouts.page).toMatchObject([
-    { kind: 'ticketCapture', bucket: 'available', amount: -pick2, balanceAfter: 100 - prizes, playerName: 'Ana', playerImageUrl }
+    { kind: 'ticketCapture', bucket: 'available', amount: -pick2, balanceAfter: 49_000 - prizes, playerName: 'Ana', playerImageUrl, payoutSource: 'float' }
   ])
   expect((await readPayouts(recentPayouts.continueCursor)).page).toMatchObject([
     { kind: 'ticketCapture', bucket: 'available', amount: -consolation }
@@ -147,6 +150,9 @@ test('a new result settles every ticket in its draw, moving stakes and prizes th
   const floatArgs = { accountId, wallet: 'float', paginationOpts: { cursor: null, numItems: 25 } } as const
   const float = await t.withIdentity(owner).query(api.ledger.q.houseWalletEntries, floatArgs)
   expect(float.page.map(({ kind, amount, balanceAfter }) => [kind, amount, balanceAfter])).toEqual([
+    ['ticketCapture', -pick2, 49_000 - prizes],
+    ['ticketCapture', -consolation, 39_000 - consolation],
+    ['ticketCapture', -10_000, 39_000],
     ['allocate', -1_000, 49_000],
     ['mint', 50_000, 50_000]
   ])
@@ -181,8 +187,65 @@ test('a new result settles every ticket in its draw, moving stakes and prizes th
 
   // Settling the same draw again changes nothing.
   expect(await t.mutation(internal.tickets.settle.settleDraw, { game: '6/42', drawDate })).toMatchObject({ settled: 0 })
-  expect(await balances(t, accountId, anaId)).toEqual({ available: 900 + prizes, held: 0, earnings: 100 - prizes })
+  expect(await balances(t, accountId, anaId)).toEqual({ available: 900 + prizes, held: 0, earnings: 100, float: 49_000 - prizes })
   expect(await t.withIdentity(ana).query(api.notifications.q.mine, {})).toEqual(inbox)
+})
+
+test('allocations respect the payout buffer, and a top-up retries a winner the float could not cover', async () => {
+  vi.useFakeTimers()
+  const { t, accountId, anaId } = await setup()
+  const banker = t.withIdentity(owner)
+  await expect(t.withIdentity(ana).mutation(api.ledger.m.setPayoutBuffer, { accountId, amount: 1_000 })).rejects.toThrow('Unauthorized.')
+  await expect(banker.mutation(api.ledger.m.setPayoutBuffer, { accountId, amount: -1 })).rejects.toThrow('nonnegative whole number')
+  await banker.mutation(api.ledger.m.setPayoutBuffer, { accountId, amount: 45_000 })
+
+  const allocate = { accountId, userId: anaId, requestId: 'reserve-0001' }
+  await expect(banker.mutation(api.ledger.m.allocateToPlayer, { ...allocate, amount: 4_001 })).rejects.toThrow('can allocate 4,000 credits')
+  await banker.mutation(api.ledger.m.allocateToPlayer, { ...allocate, amount: 4_000 })
+  await banker.mutation(api.ledger.m.allocateToPlayer, { ...allocate, amount: 4_000 })
+  expect(await banker.query(api.ledger.q.playerAtMyHouse, { accountId, userId: anaId })).toMatchObject({ floatAvailable: 0, balance: 5_000 })
+
+  await buy(t, [[1, 2, 3, 4, 5, 6], [10, 20, 30, 40, 41, 42]])
+  const drawDate = (await t.withIdentity(ana).query(api.tickets.q.mine, {}))[0]!.drawDate!
+  await importResult(t, drawDate, '01-02-03-04-05-06', '46,000.00')
+  await runScheduled(t)
+  expect(await balances(t, accountId, anaId)).toEqual({ available: 4_950, held: 25, earnings: 25, float: 45_000 })
+  expect(await banker.query(api.ledger.q.partnerWallets, { accountId })).toMatchObject({ hasPendingPayouts: true })
+  expect((await t.withIdentity(ana).query(api.tickets.q.mine, {})).map(({ status }) => status).sort()).toEqual(['lost', 'pending'])
+
+  const id = await t.withIdentity(god).mutation(api.money.topups.request, { accountId, amount: 1_000, paymentReference: 'FLOAT-1' })
+  await t.withIdentity(godB).mutation(api.money.topups.approve, { id })
+  await banker.mutation(api.money.topups.claim, { id })
+  await runScheduled(t)
+  expect(await balances(t, accountId, anaId)).toEqual({ available: 50_950, held: 0, earnings: 50, float: 0 })
+  expect(await banker.query(api.ledger.q.partnerWallets, { accountId })).toMatchObject({ hasPendingPayouts: false })
+  expect(await t.run((ctx) => auditWallets(ctx))).toEqual({ total: 0, mismatched: [] })
+  expect((await t.withIdentity(ana).query(api.tickets.q.mine, {})).map(({ status }) => status).sort()).toEqual(['lost', 'won'])
+})
+
+test('the payout history still shows winners paid from earnings before the float change', async () => {
+  const { t, accountId, anaId } = await setup()
+  await buy(t, [[1]], 1)
+  await t.run(async (ctx) => {
+    const wallet = (await findUserWallet(ctx, accountId, anaId))!
+    const { earnings } = await getPartnerWallets(ctx, accountId)
+    const ticket = (await ctx.db.query('tickets').first())!
+    await post(ctx, {
+      kind: 'ticketCapture', idempotencyKey: `ticket-settle:${ticket._id}`, actorTokenIdentifier: 'system:settlement',
+      accountId, ref: null, memo: null,
+      legs: [
+        { walletId: wallet._id, bucket: 'held', amount: -25 },
+        { walletId: earnings._id, bucket: 'available', amount: 25 },
+        { walletId: earnings._id, bucket: 'available', amount: -110 },
+        { walletId: wallet._id, bucket: 'available', amount: 110 }
+      ]
+    })
+    await ctx.db.patch('tickets', ticket._id, { status: 'won', prizeWon: 110, hits: 1, settledAt: Date.now() })
+  })
+  const payouts = await t.withIdentity(owner).query(api.ledger.q.houseWinnerPayouts, {
+    accountId, paginationOpts: { cursor: null, numItems: 10 }
+  })
+  expect(payouts.page).toMatchObject([{ payoutSource: 'earnings', amount: -110, balanceAfter: -85 }])
 })
 
 test('a large draw notifies once across batches and retries, even before a frozen wallet settles', async () => {
@@ -209,7 +272,7 @@ test('a large draw notifies once across batches and retries, even before a froze
   expect(mine).toHaveLength(count)
   expect(mine.every((ticket) => ticket.status === 'lost')).toBe(true)
   expect(await t.withIdentity(ana).query(api.notifications.q.mine, {})).toEqual(inbox)
-  expect(await balances(t, accountId, anaId)).toEqual({ available: 5_000 - count * 25, held: 0, earnings: count * 25 })
+  expect(await balances(t, accountId, anaId)).toEqual({ available: 5_000 - count * 25, held: 0, earnings: count * 25, float: 45_000 })
   expect(await t.withIdentity(ana).query(api.ledger.q.myLedgerHistory, { limit: 1 })).toMatchObject([
     { kind: 'ticketHold', amount: -count * 25, balanceAfter: 5_000 - count * 25 }
   ])

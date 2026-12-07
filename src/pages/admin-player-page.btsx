@@ -75,7 +75,7 @@ setup
   const amountHint = amountInvalid
     ? `Enter a whole number from 1 to ${formatCredits(MAX_TOPUP_CREDITS)}.`
     : overFloat
-      ? `Only ${formatCredits(floatAvailable)} is available in the house wallet.`
+      ? `Only ${formatCredits(floatAvailable)} is available for allocations.`
       : 'Whole credits only.'
 
   const send = async (event: Event) => {
@@ -133,7 +133,7 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
           div(className='overview-stats grid md:grid-cols-3')
             StatTile(hero={true} label='Player balance' value={formatCredits(player.balance)} caption={player.isFrozen ? 'This wallet is frozen.' : 'Available to play with at your house.'})
             StatTile(label='Held' value={formatCredits(player.held)} caption='Committed to open plays.')
-            StatTile(label='Your house wallet' value={formatCredits(player.floatAvailable)} caption='What you can still give out.')
+            StatTile(label='Available to allocate' value={formatCredits(player.floatAvailable)} caption='Float above the winner payout buffer.')
 
           TabPanel(defaultValue='add-credits' className='space-y-4')
             TabPanelList(aria-label='Player credits' activateOnFocus)
@@ -180,7 +180,7 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
                       p(className={labelClass}) #{previewAmount > 0 ? 'Balances after transfer' : 'Current balances'}
                       dl(className='mt-4 grid gap-3 text-sm tabular-nums')
                         div(className='flex items-baseline justify-between gap-3 border-b border-border/60 pb-3')
-                          dt(className='text-muted-foreground') House wallet
+                          dt(className='text-muted-foreground') Available to allocate
                           dd(className='text-right font-medium text-foreground') #{formatCredits(floatAvailable - previewAmount)}
                         div(className='flex items-baseline justify-between gap-3')
                           dt(className='text-muted-foreground') Player balance
