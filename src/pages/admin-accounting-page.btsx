@@ -1,5 +1,7 @@
 import { useId, useState } from 'octane'
 import { useField, useForm, useSelector } from '@octanejs/tanstack-form'
+import { useRouterState } from '@octanejs/tanstack-router'
+import Cashouts from '@/components/admin/cashouts.btsx'
 import { Masthead, StatTile } from '@/components/overview'
 import Button from '@/components/ui/button.btsx'
 import Input from '@/components/ui/input.btsx'
@@ -10,6 +12,7 @@ import { LEDGER_KIND_LABEL } from '@/lib/asgard/account-detail'
 import { convexClient } from '@/lib/convex-client'
 import { useFirebaseUser } from '@/lib/firebase/auth'
 import { Icon } from '@/lib/icons'
+import { navigate } from '@/lib/routing/navigation'
 import { cn } from '@/lib/utils'
 import type { FunctionArgs, FunctionReturnType } from 'convex/server'
 import { api } from '@@/convex/_generated/api'
@@ -154,6 +157,7 @@ component HouseAccounting
     const { value: wallets, error, retry } = useConvexQueryState(api.ledger.q.partnerWallets, { accountId })
 
   div(className='space-y-6')
+    Cashouts(accountId={accountId})
     if wallets === undefined
       AccountingReadState(label={error ? 'Could not load wallet balances.' : 'Reading wallet balances…'} retry={error ? retry : undefined})
     else
@@ -181,7 +185,8 @@ setup
   const { user, isLoading } = useFirebaseUser()
   const isSignedIn = user !== null
   const { value: houses, error: housesError, retry: retryHouses } = useConvexQueryState(api.accounts.q.myHouses, {}, { enabled: isSignedIn })
-  const [selectedId, setSelectedId] = useState('')
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const selectedId = useRouterState({ select: (state) => new URLSearchParams(state.location.searchStr).get('accountId') })
   const usableHouses = houses?.filter((house) => canUseAccount(house.status)).sort((a, b) => a.name.localeCompare(b.name)) ?? []
   const house = usableHouses.find((item) => item.accountId === selectedId) ?? usableHouses[0]
 
@@ -204,7 +209,7 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
               select(
                 ~ className='h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring'
                 ~ value={house.accountId}
-                ~ onChange={(event: Event) => setSelectedId((event.currentTarget as HTMLSelectElement).value)}
+                ~ onChange={(event: Event) => navigate(pathname, { accountId: (event.currentTarget as HTMLSelectElement).value })}
                 ~ )
                 each item in usableHouses key item.accountId
                   option(value={item.accountId}) #{item.name}

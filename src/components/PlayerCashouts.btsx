@@ -1,0 +1,120 @@
+import { useId, useRef, useState } from 'octane'
+import { useField, useForm, useSelector } from '@octanejs/tanstack-form'
+import type { FunctionReturnType } from 'convex/server'
+import { Panel } from '@/components/overview'
+import Button from '@/components/ui/button.btsx'
+import Input from '@/components/ui/input.btsx'
+import { useConvexQueryState } from '@/hooks/use-convex-query'
+import { convexClient } from '@/lib/convex-client'
+import { api } from '@@/convex/_generated/api'
+import type { Id } from '@@/convex/_generated/dataModel'
+
+module
+  type Wallet = FunctionReturnType<typeof api.money.cashouts.mine>['wallets'][number]
+  const credits = (amount: number) => `${amount.toLocaleString('en-US')} CR`
+  const readAmount = (text: string) => /^\d+$/.test(text) ? Number(text) : NaN
+  const date = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' })
+  const statusLabel = { pending: 'Pending approval', approved: 'Approved · awaiting payment', rejected: 'Rejected · credits returned', paid: 'Paid' }
+
+component RequestForm
+  props { wallet }: { wallet: Wallet }
+  setup
+    const inputId = useId()
+    const hintId = `${inputId}-hint`
+    const [error, setError] = useState<string | null>(null)
+    const [sent, setSent] = useState(false)
+    const attempt = useRef<{ amount: number; requestId: string } | null>(null)
+    const form = useForm({
+      defaultValues: { amount: '' },
+      onSubmit: async ({ value, formApi }) => {
+        if (!convexClient) return
+        const amount = readAmount(value.amount)
+        const requestId = attempt.current?.amount === amount ? attempt.current.requestId : crypto.randomUUID()
+        attempt.current = { amount, requestId }
+        setError(null)
+        setSent(false)
+        try {
+          await convexClient.mutation(api.money.cashouts.request, { accountId: wallet.accountId, amount, requestId })
+          attempt.current = null
+          formApi.reset()
+          setSent(true)
+        } catch (caught) {
+          const data = (caught as { data?: unknown }).data
+          setError(typeof data === 'string' ? data : 'Could not send the cashout request. Try again.')
+        }
+      }
+    })
+    const field = useField({ form, name: 'amount' })
+    const busy = useSelector(form.store, (state) => state.isSubmitting)
+    const amount = readAmount(field.state.value)
+    const valid = Number.isSafeInteger(amount) && amount > 0 && amount <= wallet.available
+    const invalid = field.state.value !== '' && !valid
+    const submit = (event: Event) => {
+      event.preventDefault()
+      if (valid && !busy && wallet.canRequest) void form.handleSubmit()
+    }
+
+  form(className='grid gap-2' onSubmit={submit})
+    label(htmlFor={inputId} className='text-sm font-medium') Amount in credits
+    div(className='flex flex-wrap gap-2')
+      Input(
+        ~ id={inputId}
+        ~ inputMode='numeric'
+        ~ autoComplete='off'
+        ~ className='w-36'
+        ~ value={field.state.value}
+        ~ aria-describedby={hintId}
+        ~ aria-invalid={invalid}
+        ~ disabled={busy || !wallet.canRequest || wallet.available <= 0}
+        ~ onInput={(event: Event) => field.handleChange((event.currentTarget as HTMLInputElement).value)}
+        ~ onBlur={field.handleBlur}
+        ~ )
+      Button(type='submit' size='sm' disabled={!valid || busy || !wallet.canRequest}) #{busy ? 'Sending…' : 'Send cashout request'}
+    p(id={hintId} className={invalid ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}) #{invalid ? `Enter a whole number from 1 to ${credits(wallet.available)}.` : `${credits(wallet.available)} available at ${wallet.accountName}.`}
+    if !wallet.canRequest
+      p(className='text-sm text-muted-foreground') Cashout requests are currently unavailable for this wallet.
+    if error
+      p(role='alert' className='text-sm text-destructive') #{error}
+    if sent
+      p(role='status' className='text-sm text-foreground') Request sent to #{wallet.accountName} for approval.
+
+props { preferredAccountId }: { preferredAccountId?: Id<'accounts'> }
+setup
+  const { value, error, retry } = useConvexQueryState(api.money.cashouts.mine, {})
+  const [selectedId, setSelectedId] = useState('')
+  const wallets = value?.wallets ?? []
+  const wallet = wallets.find((item) => item.accountId === selectedId)
+    ?? wallets.find((item) => item.accountId === preferredAccountId)
+    ?? wallets.find((item) => item.canRequest)
+    ?? wallets[0]
+
+Panel(title='Cash out' description='Your banker reviews the request. The requested credits stay on hold while it is open.' collapsible={false})
+  div(className='grid gap-4')
+    if error && value === undefined
+      div(className='flex flex-wrap items-center gap-3')
+        p(role='alert' className='text-sm text-destructive') Could not load your cashout requests.
+        Button(type='button' size='sm' variant='outline' onClick={retry}) Try again
+    elseif value === undefined
+      p(role='status' className='text-sm text-muted-foreground') Loading cashout details…
+    elseif wallet
+      fragment
+        if wallets.length > 1
+          label(className='flex flex-wrap items-center gap-2 text-sm font-medium')
+            span Banker
+            select(className='h-9 max-w-full rounded-md border border-border bg-background px-2' value={wallet.accountId} onChange={(event: Event) => setSelectedId((event.currentTarget as HTMLSelectElement).value)})
+              each item in wallets key item.accountId
+                option(value={item.accountId}) #{item.accountName}
+        RequestForm(key={wallet.accountId} wallet={wallet})
+    else
+      p(className='text-sm text-muted-foreground') You need credits in a player wallet to request a cashout.
+
+    if value && value.requests.length > 0
+      section(className='border-t border-border pt-3' aria-label='Recent cashout requests')
+        h3(className='mb-2 text-sm font-medium') Recent requests
+        ul(className='divide-y divide-border/60')
+          each item in value.requests key item.id
+            li(className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm')
+              div
+                p #{credits(item.amount)} · #{item.accountName}
+                time(className='text-xs text-muted-foreground' dateTime={new Date(item.createdAt).toISOString()}) #{date.format(item.createdAt)}
+              span(className='text-xs font-medium') #{statusLabel[item.status]}

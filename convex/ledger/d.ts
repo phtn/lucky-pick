@@ -32,6 +32,9 @@ export const ledgerKindSchema = v.union(
   v.literal('payoutReserve'),
   v.literal('payoutSettle'),
   v.literal('payoutRelease'),
+  v.literal('cashoutHold'),
+  v.literal('cashoutRelease'),
+  v.literal('cashoutPaid'),
   v.literal('reversal'),
   v.literal('migration')
 )
@@ -43,6 +46,7 @@ export const ledgerKindSchema = v.union(
  */
 export const ledgerRefSchema = v.union(
   v.object({ type: v.literal('topup'), id: v.id('topupRequests') }),
+  v.object({ type: v.literal('cashout'), id: v.id('cashoutRequests') }),
   v.object({ type: v.literal('migration'), id: v.string() })
 )
 

@@ -6,8 +6,8 @@ export const usePathname = () =>
     select: (state) => state.location.pathname.replace(/\/$/, '') || '/'
   })
 
-export function navigate(path: string) {
-  void router.navigate({ to: path, hash: true })
+export function navigate(path: string, search?: Record<string, string>) {
+  void router.navigate({ to: path, hash: true, search })
 }
 
 /** Like `navigate`, but the page being left is dropped from history, so Back does not return to it. */

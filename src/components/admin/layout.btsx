@@ -2,6 +2,7 @@ import { useState, type OctaneNode } from 'octane'
 import { useRouterState } from '@octanejs/tanstack-router'
 import { Group, Panel, Separator, usePanelRef, type PanelSize } from '@octanejs/resizable-panels'
 import ThemeToggle from '@/components/asgard/theme-toggle.btsx'
+import NotificationBell from '@/components/topbar/NotificationBell.btsx'
 import { adminConsoleBase } from '@/lib/admin/console-paths'
 import Sidebar, { type AdminNavItem } from './sidebar.btsx'
 
@@ -61,7 +62,9 @@ main(className='admin-frame')
         ~ toggleSidebar={toggleSidebar}
         ~ homeUrl={homeUrl}
         ~ )
-        ThemeToggle
+        div(className='flex flex-wrap items-center justify-center gap-1')
+          NotificationBell
+          ThemeToggle
 
     Separator(id='admin-sidebar-resize-separator' aria-label='Resize admin sidebar' className='admin-resize-separator')
 

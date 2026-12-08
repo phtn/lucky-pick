@@ -8,6 +8,7 @@ export const notificationKindSchema = v.union(
   v.literal('house-activated'),
   v.literal('topup-approved'),
   v.literal('topup-rejected'),
+  v.literal('cashout-requested'),
   v.literal('transaction-reversed'),
   v.literal('ticket-won'),
   v.literal('draw-result')

@@ -4,6 +4,7 @@ import { accountSchema } from './accounts/d'
 import { creditsFields } from './credits/d'
 import { gameFields, gameIdSchema } from './games/d'
 import { ledgerEntryFields, ledgerTransactionFields, walletFields } from './ledger/d'
+import { cashoutRequestFields } from './money/cashoutData'
 import { topupPolicyChangeFields, topupPolicyFields, topupRequestFields } from './money/d'
 import { notificationFields } from './notifications/d'
 import { practicePlayFields } from './plays/d'
@@ -60,6 +61,10 @@ export default defineSchema({
   topupRequests: defineTable(topupRequestFields)
     .index('by_status_and_createdAt', ['status', 'createdAt'])
     .index('by_accountId_and_createdAt', ['accountId', 'createdAt'])
+    .index('by_accountId_and_status', ['accountId', 'status']),
+  cashoutRequests: defineTable(cashoutRequestFields)
+    .index('by_userId', ['userId'])
+    .index('by_userId_and_requestId', ['userId', 'requestId'])
     .index('by_accountId_and_status', ['accountId', 'status']),
   // A single row; see `topupPolicyFields`.
   topupPolicy: defineTable(topupPolicyFields),

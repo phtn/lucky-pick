@@ -73,6 +73,15 @@ describe('toNotificationItems', () => {
     assert.equal(only(row('house-closed', { accountName: 'Zed' })).title, 'Zed was closed')
   })
 
+  test('opens the relevant house accounting from a cashout notification on either host', () => {
+    const request = row('cashout-requested', { amount: 1_234 })
+    assert.deepEqual(only(request), {
+      id: request.notificationId, title: 'Cashout requested at Lucky Hall', detail: '1,234 CR is waiting for your review.',
+      href: '/admin/accounting', search: { accountId: 'acc-1' }, isUnread: true
+    })
+    assert.equal(toNotificationItems([request], 'admin.example.com')[0].href, '/accounting')
+  })
+
   test('formats the amount with formatAccountCredits', () => {
     assert.equal(only(row('topup-approved', { amount: 500_000 })).detail, '500K CR is ready to claim.')
     assert.equal(only(row('topup-approved', { amount: 1_234 })).detail, `${(1_234).toLocaleString()} CR is ready to claim.`)

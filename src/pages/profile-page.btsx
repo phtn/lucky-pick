@@ -3,6 +3,7 @@ import { sortFn_basic, sortFn_text, type ColumnDef } from '@octanejs/tanstack-ta
 import { createElement, useCallback, useEffect, useState } from 'octane'
 import type { FunctionReturnType } from 'convex/server'
 import { Distribution, Panel, StatTile } from '@/components/overview'
+import PlayerCashouts from '@/components/PlayerCashouts.btsx'
 import DataTable from '@/components/table/ui/table/DataTable.btsx'
 import { createHeader } from '@/components/table/ui/table/hyper/create-header'
 import type { features } from '@/components/table/ui/table/hyper/features'
@@ -538,12 +539,13 @@ section(className='overview-page relative min-w-0 pt-4 [overflow-wrap:anywhere] 
                   ~ caption={balanceCaption}
                   ~ )
                 if wallet
-                  StatTile(label='Held' value={`₱${formatCredits(wallet.held)}`} caption='Committed to open plays.' className='sm:max-w-xs')
+                  StatTile(label='Held' value={`₱${formatCredits(wallet.held)}`} caption='Committed to open plays and cashouts.' className='sm:max-w-xs')
               div(className='min-w-0 lg:col-span-3')
                 if entries.length === 0
                   Blank(message={hasReadMovements ? 'No credit has moved on your account yet.' : UNREAD_MOVEMENTS})
                 else
                   WalletMovements(entries={entries} now={now})
+            PlayerCashouts(preferredAccountId={profile?.selectedAccountId ?? undefined})
         elseif activeTab === 'practice'
           Panel(
             ~ title='Practice'

@@ -29,7 +29,8 @@ setup
   const rows = useConvexQuery(api.notifications.q.mine, {}, { enabled })
 
   const loading = rows === undefined
-  const items = rows === undefined ? [] : toNotificationItems(rows)
+  const hostname = typeof window === 'undefined' ? '' : window.location.hostname
+  const items = rows === undefined ? [] : toNotificationItems(rows, hostname)
   const unread = rows === undefined ? 0 : countUnread(rows)
   const trigger = <Button/>
 
@@ -42,7 +43,7 @@ setup
 
   const handleSelect = useCallback(async (item: NotificationItem) => {
     // Follow the link first: the read mark is bookkeeping, not a gate on going there.
-    if (item.href !== null) navigate(item.href)
+    if (item.href !== null) navigate(item.href, item.search)
     if (!item.isUnread) return
     try {
       await convexClient?.mutation(api.notifications.m.markRead, { notificationId: item.id as Id<'notifications'> })

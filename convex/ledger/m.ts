@@ -26,11 +26,14 @@ export const reverseTransaction = mutation({
       throw new ConvexError(`A reversal needs a reason of 1 to ${MEMO_MAX_LENGTH} characters.`)
     }
 
+    const original = await ctx.db.get('ledgerTransactions', txnId)
+    if (original?.ref?.type === 'cashout') {
+      throw new ConvexError('Cashout credits are managed through the cashout request.')
+    }
     const result = await reverse(ctx, { txnId, actorTokenIdentifier: identity.tokenIdentifier, memo: reason })
 
     // A replayed retry changed nothing, so it is not news a second time.
     if (!result.replayed) {
-      const original = await ctx.db.get('ledgerTransactions', txnId)
       const account = original?.accountId ? await ctx.db.get('accounts', original.accountId) : null
       if (account) {
         await notify(ctx, {

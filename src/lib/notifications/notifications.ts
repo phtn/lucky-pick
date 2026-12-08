@@ -1,4 +1,5 @@
 import { formatAccountCredits } from '../accounts/accounts'
+import { adminAccountingPath } from '../admin/console-paths'
 import { GAMES, type GameId } from '../games'
 
 /**
@@ -12,6 +13,7 @@ export type NotificationKind =
   | 'house-activated'
   | 'topup-approved'
   | 'topup-rejected'
+  | 'cashout-requested'
   | 'transaction-reversed'
   | 'ticket-won'
   | 'draw-result'
@@ -41,14 +43,11 @@ export interface NotificationItem {
   title: string
   detail: string | null
   href: string | null
+  search?: { accountId: string }
   isUnread: boolean
 }
 
-interface Copy {
-  title: string
-  detail: string | null
-  href: string | null
-}
+type Copy = Omit<NotificationItem, 'id' | 'isUnread'>
 
 const drawDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
@@ -66,7 +65,7 @@ function winDetail(draw: NotificationDraw | null | undefined): string | null {
   return `${which} won in the ${formatDrawDay(draw.drawDate)} draw.`
 }
 
-function copyFor(row: NotificationRow): Copy {
+function copyFor(row: NotificationRow, hostname: string): Copy {
   const name = row.accountName
   switch (row.kind) {
     case 'house-awaiting-confirmation':
@@ -95,6 +94,13 @@ function copyFor(row: NotificationRow): Copy {
       }
     case 'topup-rejected':
       return { title: `Top-up rejected for ${name}`, detail: 'No credits were added.', href: null }
+    case 'cashout-requested':
+      return {
+        title: `Cashout requested at ${name}`,
+        detail: row.amount === null ? 'Waiting for your review.' : `${row.amount.toLocaleString('en-US')} CR is waiting for your review.`,
+        href: adminAccountingPath(hostname),
+        ...(row.accountId ? { search: { accountId: row.accountId } } : {})
+      }
     case 'transaction-reversed':
       return {
         title: `A transaction on ${name} was reversed`,
@@ -129,10 +135,10 @@ function copyFor(row: NotificationRow): Copy {
 }
 
 /** Keeps the query's order (newest first); it is the single source of ordering. */
-export function toNotificationItems(rows: NotificationRow[]): NotificationItem[] {
+export function toNotificationItems(rows: NotificationRow[], hostname = ''): NotificationItem[] {
   return rows.map((row) => ({
     id: row.notificationId,
-    ...copyFor(row),
+    ...copyFor(row, hostname),
     isUnread: row.readAt === null
   }))
 }

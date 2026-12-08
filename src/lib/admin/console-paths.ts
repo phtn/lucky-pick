@@ -13,6 +13,8 @@ export const adminTicketsPath = (hostname: string) => `${adminConsoleBase(hostna
 
 export const adminResultsPath = (hostname: string) => `${adminConsoleBase(hostname)}/results`
 
+export const adminAccountingPath = (hostname: string) => `${adminConsoleBase(hostname)}/accounting`
+
 /** Convex ids are URL-safe, so neither segment needs escaping. */
 export const adminPlayerPath = (hostname: string, accountId: string, userId: string) =>
   `${adminPlayersPath(hostname)}/${accountId}/${userId}`

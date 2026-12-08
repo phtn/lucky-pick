@@ -1,0 +1,92 @@
+import { useState } from 'octane'
+import type { FunctionArgs, FunctionReturnType } from 'convex/server'
+import { Panel } from '@/components/overview'
+import Button from '@/components/ui/button.btsx'
+import TabPanel, { TabPanelContent, TabPanelList, TabPanelTrigger } from '@/components/ui/tab-panel.btsx'
+import { useConvexQueryState } from '@/hooks/use-convex-query'
+import { convexClient } from '@/lib/convex-client'
+import { api } from '@@/convex/_generated/api'
+import type { Id } from '@@/convex/_generated/dataModel'
+
+module
+  type Status = FunctionArgs<typeof api.money.cashouts.atMyHouse>['status']
+  type Decision = FunctionArgs<typeof api.money.cashouts.review>['decision']
+  type Request = FunctionReturnType<typeof api.money.cashouts.atMyHouse>['page'][number]
+  const views: { status: Status; label: string }[] = [
+    { status: 'pending', label: 'Pending approval' },
+    { status: 'approved', label: 'Awaiting payment' },
+    { status: 'paid', label: 'Paid' },
+    { status: 'rejected', label: 'Rejected' }
+  ]
+  const credits = (amount: number) => `${amount.toLocaleString('en-US')} CR`
+  const date = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })
+
+component Requests
+  props { accountId, status }: { accountId: Id<'accounts'>; status: Status }
+  setup
+    const [cursors, setCursors] = useState<(string | null)[]>([null])
+    const cursor = cursors.at(-1) ?? null
+    const { value, error, retry } = useConvexQueryState(api.money.cashouts.atMyHouse, { accountId, status, paginationOpts: { cursor, numItems: 20 } })
+    const [working, setWorking] = useState<Id<'cashoutRequests'> | null>(null)
+    const [message, setMessage] = useState('')
+    const [actionError, setActionError] = useState('')
+    const review = async (item: Request, decision: Decision) => {
+      if (!convexClient || working) return
+      if (decision === 'paid' && !window.confirm(`Confirm you have paid ${item.playerName} for this ${credits(item.amount)} cashout. This redeems their held credits.`)) return
+      setWorking(item.id)
+      setMessage('')
+      setActionError('')
+      try {
+        await convexClient.mutation(api.money.cashouts.review, { id: item.id, decision })
+        setMessage(decision === 'paid' ? 'Payment recorded.' : decision === 'approved' ? 'Request approved.' : 'Request rejected and credits returned.')
+      } catch (caught) {
+        const data = (caught as { data?: unknown }).data
+        setActionError(typeof data === 'string' ? data : 'Could not update this cashout. Try again.')
+      } finally {
+        setWorking(null)
+      }
+    }
+
+  div(className='space-y-3')
+    if value === undefined && error
+      div(className='flex flex-wrap items-center gap-2')
+        p(role='alert' className='text-sm text-destructive') Could not read these cashout requests.
+        Button(type='button' size='sm' variant='outline' onClick={retry}) Try again
+    elseif value === undefined
+      p(role='status' className='text-sm text-muted-foreground') Loading cashout requests…
+    elseif value.page.length === 0
+      p(className='text-sm text-muted-foreground') No cashout requests on this page.
+    else
+      ul(className='divide-y divide-border/60')
+        each item in value.page key item.id
+          li(className='flex flex-wrap items-center gap-x-4 gap-y-2 py-3')
+            div(className='min-w-0 flex-1')
+              p(className='break-words text-sm font-medium') #{item.playerName}
+              time(className='text-xs text-muted-foreground' dateTime={new Date(item.createdAt).toISOString()}) #{date.format(item.createdAt)}
+            span(className='text-sm font-medium tabular-nums') #{credits(item.amount)}
+            if status === 'pending' || status === 'approved'
+              div(className='flex gap-2')
+                Button(type='button' size='sm' variant='outline' disabled={working !== null} onClick={() => void review(item, 'rejected')}) Reject
+                if status === 'pending'
+                  Button(type='button' size='sm' disabled={working !== null} onClick={() => void review(item, 'approved')}) Approve
+                else
+                  Button(type='button' size='sm' disabled={working !== null} onClick={() => void review(item, 'paid')}) Mark paid
+    if cursors.length > 1 || (value && !value.isDone)
+      div(className='flex justify-end gap-2')
+        Button(type='button' size='sm' variant='outline' disabled={cursors.length < 2} onClick={() => setCursors(cursors.slice(0, -1))}) Previous
+        Button(type='button' size='sm' variant='outline' disabled={!value || value.isDone} onClick={() => value && setCursors([...cursors, value.continueCursor])}) Next
+    if actionError
+      p(role='alert' className='text-sm text-destructive') #{actionError}
+    if message
+      p(role='status' className='text-sm text-foreground') #{message}
+
+props { accountId }: { accountId: Id<'accounts'> }
+
+Panel(title='Player cashouts' description='Review requests and record payment after paying the player directly.' collapsible={false})
+  TabPanel(defaultValue='pending' className='space-y-3')
+    TabPanelList(aria-label='Cashout status' activateOnFocus)
+      each view in views key view.status
+        TabPanelTrigger(value={view.status}) #{view.label}
+    each view in views key view.status
+      TabPanelContent(value={view.status})
+        Requests(accountId={accountId} status={view.status})

@@ -30,6 +30,8 @@ import type * as ledger_wallets from "../ledger/wallets.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_testIdentities from "../lib/testIdentities.js";
 import type * as migrations_creditsToWallets from "../migrations/creditsToWallets.js";
+import type * as money_cashoutData from "../money/cashoutData.js";
+import type * as money_cashouts from "../money/cashouts.js";
 import type * as money_d from "../money/d.js";
 import type * as money_topups from "../money/topups.js";
 import type * as notifications_d from "../notifications/d.js";
@@ -83,6 +85,8 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/testIdentities": typeof lib_testIdentities;
   "migrations/creditsToWallets": typeof migrations_creditsToWallets;
+  "money/cashoutData": typeof money_cashoutData;
+  "money/cashouts": typeof money_cashouts;
   "money/d": typeof money_d;
   "money/topups": typeof money_topups;
   "notifications/d": typeof notifications_d;
