@@ -89,7 +89,7 @@ setup
     ?? wallets.find((item) => item.canRequest)
     ?? wallets[0]
 
-Panel(title='Cash-out' description='Your banker reviews the request. The requested credits stay on hold while it is open.' collapsible={false} meta={`BALANCE ${formatCredits(wallet?.available ?? 0)}`})
+Panel(title='Cash-out' description='The requested credits stay on hold until your banker reviews the request.' collapsible={false} meta={`BALANCE ${formatCredits(wallet?.available ?? 0)}`})
   div(className='grid gap-4')
     if error && value === undefined
       div(className='flex flex-wrap items-center gap-3')

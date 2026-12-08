@@ -19,6 +19,7 @@ export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
   payoutSettle: 'Payout settled',
   payoutRelease: 'Payout released',
   cashoutHold: 'Cashout requested',
+  cashoutApprove: 'Cashout approved',
   cashoutRelease: 'Cashout credits returned',
   cashoutPaid: 'Cashout paid',
   reversal: 'Reversal',

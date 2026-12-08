@@ -33,6 +33,7 @@ export const ledgerKindSchema = v.union(
   v.literal('payoutSettle'),
   v.literal('payoutRelease'),
   v.literal('cashoutHold'),
+  v.literal('cashoutApprove'),
   v.literal('cashoutRelease'),
   v.literal('cashoutPaid'),
   v.literal('reversal'),

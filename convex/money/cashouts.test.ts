@@ -55,7 +55,7 @@ test('validates wallet ownership and amount, and atomically holds and notifies o
   await expect(other.query(api.money.cashouts.atMyHouse, args)).rejects.toThrow('Unauthorized.')
 })
 
-test('only the banker may review, and each terminal decision moves the reserved credits once', async () => {
+test('only the banker can approve and credit the float, and recording payment adds nothing', async () => {
   const { t, banker, player, other, accountId } = await setup()
   const id = await player.mutation(api.money.cashouts.request, { accountId, amount: 60, requestId: 'cashout-120' })
   const approve = { id, decision: 'approved' } as const
@@ -66,18 +66,63 @@ test('only the banker may review, and each terminal decision moves the reserved 
   const holdTxn = await t.run((ctx) => ctx.db.query('ledgerTransactions').withIndex('by_idempotencyKey', (q) => q.eq('idempotencyKey', `cashout-hold:${id}`)).unique())
   await expect(t.withIdentity(god).mutation(api.ledger.m.reverseTransaction, { txnId: holdTxn!._id, memo: 'Test' })).rejects.toThrow('cashout request')
 
+  const walletArgs = { accountId }
+  expect(await banker.query(api.ledger.q.partnerWallets, walletArgs)).toMatchObject({ float: { available: 4_900 } })
   await banker.mutation(api.money.cashouts.review, approve)
-  expect(await player.query(api.ledger.q.myWallet, {})).toMatchObject({ available: 40, held: 60 })
+  await banker.mutation(api.money.cashouts.review, approve)
+  expect(await player.query(api.ledger.q.myWallet, {})).toMatchObject({ available: 40, held: 0 })
+  expect(await banker.query(api.ledger.q.partnerWallets, walletArgs)).toMatchObject({ float: { available: 4_960 }, earnings: { available: 0 } })
+  expect((await banker.query(api.ledger.q.houseWalletEntries, {
+    accountId, wallet: 'float', paginationOpts: { cursor: null, numItems: 10 }
+  })).page.filter(({ kind }) => kind === 'cashoutApprove')).toMatchObject([{ amount: 60, balanceAfter: 4_960 }])
   await banker.mutation(api.money.cashouts.review, pay)
   await banker.mutation(api.money.cashouts.review, pay)
   await expect(banker.mutation(api.money.cashouts.review, { id, decision: 'rejected' })).rejects.toThrow('paid')
   expect(await player.query(api.ledger.q.myWallet, {})).toMatchObject({ available: 40, held: 0 })
-  expect(await banker.query(api.ledger.q.partnerWallets, { accountId })).toMatchObject({ float: { available: 4_900 }, earnings: { available: 0 } })
+  expect(await banker.query(api.ledger.q.partnerWallets, walletArgs)).toMatchObject({ float: { available: 4_960 }, earnings: { available: 0 } })
 
   const anotherId = await player.mutation(api.money.cashouts.request, { accountId, amount: 40, requestId: 'cashout-130' })
   await banker.mutation(api.money.cashouts.review, { id: anotherId, decision: 'rejected' })
   await banker.mutation(api.money.cashouts.review, { id: anotherId, decision: 'rejected' })
   expect(await player.query(api.ledger.q.myWallet, {})).toMatchObject({ available: 40, held: 0 })
   expect(await player.query(api.money.cashouts.mine, {})).toMatchObject({ requests: [{ id: anotherId, status: 'rejected' }, { id, status: 'paid' }] })
+  expect(await t.run((ctx) => auditWallets(ctx))).toEqual({ total: 0, mismatched: [] })
+})
+
+test('rejecting an approved cashout returns the credits from float exactly once', async () => {
+  const { t, banker, player, accountId } = await setup()
+  const id = await player.mutation(api.money.cashouts.request, { accountId, amount: 60, requestId: 'cashout-140' })
+  await banker.mutation(api.ledger.m.setPayoutBuffer, { accountId, amount: 4_960 })
+  await banker.mutation(api.money.cashouts.review, { id, decision: 'approved' })
+  await banker.mutation(api.money.cashouts.review, { id, decision: 'rejected' })
+  await banker.mutation(api.money.cashouts.review, { id, decision: 'rejected' })
+  expect(await player.query(api.ledger.q.myWallet, {})).toMatchObject({ available: 100, held: 0 })
+  expect(await banker.query(api.ledger.q.partnerWallets, { accountId })).toMatchObject({ float: { available: 4_900 } })
+  expect(await t.run((ctx) => auditWallets(ctx))).toEqual({ total: 0, mismatched: [] })
+})
+
+test('an approved refund remains open if the credited float has already been spent', async () => {
+  const { banker, player, accountId } = await setup()
+  const id = await player.mutation(api.money.cashouts.request, { accountId, amount: 60, requestId: 'cashout-150' })
+  await banker.mutation(api.money.cashouts.review, { id, decision: 'approved' })
+  const userId = (await player.query(api.users.q.current, {}))!._id
+  await banker.mutation(api.ledger.m.allocateToPlayer, { accountId, userId, amount: 4_930, requestId: 'allocation-2' })
+  await expect(banker.mutation(api.money.cashouts.review, { id, decision: 'rejected' })).rejects.toThrow('insufficient credits to refund')
+  expect((await player.query(api.money.cashouts.mine, {})).requests).toMatchObject([{ id, status: 'approved' }])
+  expect(await player.query(api.ledger.q.myWallet, {})).toMatchObject({ available: 4_970, held: 0 })
+  expect(await banker.query(api.ledger.q.partnerWallets, { accountId })).toMatchObject({ float: { available: 30 } })
+})
+
+test('marking a previously approved cashout paid moves its legacy hold to float once', async () => {
+  const { t, banker, player, accountId } = await setup()
+  const id = await player.mutation(api.money.cashouts.request, { accountId, amount: 60, requestId: 'cashout-160' })
+  await t.run((ctx) => ctx.db.patch('cashoutRequests', id, {
+    status: 'approved', approvedAt: Date.now(), approvedBy: bankerIdentity.tokenIdentifier
+  }))
+
+  await banker.mutation(api.money.cashouts.review, { id, decision: 'paid' })
+  await banker.mutation(api.money.cashouts.review, { id, decision: 'paid' })
+  expect(await player.query(api.ledger.q.myWallet, {})).toMatchObject({ available: 40, held: 0 })
+  expect(await banker.query(api.ledger.q.partnerWallets, { accountId })).toMatchObject({ float: { available: 4_960 } })
   expect(await t.run((ctx) => auditWallets(ctx))).toEqual({ total: 0, mismatched: [] })
 })

@@ -14,6 +14,7 @@ export const cashoutRequestFields = {
   requestId: v.string(),
   amount: v.number(),
   status: cashoutStatus,
+  floatCreditTxnId: v.optional(v.id('ledgerTransactions')),
   approvedBy: v.optional(v.string()),
   approvedAt: v.optional(v.number()),
   closedBy: v.optional(v.string()),

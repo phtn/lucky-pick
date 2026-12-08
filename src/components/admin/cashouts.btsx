@@ -32,13 +32,13 @@ component Requests
     const [actionError, setActionError] = useState('')
     const review = async (item: Request, decision: Decision) => {
       if (!convexClient || working) return
-      if (decision === 'paid' && !window.confirm(`Confirm you have paid ${item.playerName} for this ${credits(item.amount)} cashout. This redeems their held credits.`)) return
+      if (decision === 'paid' && !window.confirm(`Confirm you have paid ${item.playerName} for this ${credits(item.amount)} cashout.`)) return
       setWorking(item.id)
       setMessage('')
       setActionError('')
       try {
         await convexClient.mutation(api.money.cashouts.review, { id: item.id, decision })
-        setMessage(decision === 'paid' ? 'Payment recorded.' : decision === 'approved' ? 'Request approved.' : 'Request rejected and credits returned.')
+        setMessage(decision === 'paid' ? 'Payment recorded.' : decision === 'approved' ? 'Request approved and credits added to float.' : 'Request rejected and credits returned.')
       } catch (caught) {
         const data = (caught as { data?: unknown }).data
         setActionError(typeof data === 'string' ? data : 'Could not update this cashout. Try again.')

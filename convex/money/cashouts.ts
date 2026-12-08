@@ -1,11 +1,12 @@
 import { paginationOptsValidator, paginationResultValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
 import { canUseAccount } from '../../src/lib/accounts/accounts'
+import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
-import { mutation, query } from '../_generated/server'
+import { mutation, query, type MutationCtx } from '../_generated/server'
 import { requireAccountManager } from '../accounts/helpers'
 import { post, type Leg } from '../ledger/post'
-import { findUserWallet, getSystemWallet } from '../ledger/wallets'
+import { findUserWallet, getPartnerWallets } from '../ledger/wallets'
 import { notify } from '../notifications/helpers'
 import { createPlayerDisplayReader, getUserByTokenIdentifier, playerDisplayFields } from '../users/q'
 import { cashoutStatus } from './cashoutData'
@@ -60,6 +61,18 @@ export const request = mutation({
   }
 })
 
+async function creditFloat(ctx: MutationCtx, row: Doc<'cashoutRequests'>, actorTokenIdentifier: string) {
+  const { accountId, walletId, amount, _id } = row
+  const { float } = await getPartnerWallets(ctx, accountId)
+  const { txnId, replayed } = await post(ctx, {
+    kind: 'cashoutApprove', idempotencyKey: `cashout-approved:${_id}`, actorTokenIdentifier,
+    accountId, ref: { type: 'cashout', id: _id }, memo: null,
+    legs: [{ walletId, bucket: 'held', amount: -amount }, { walletId: float._id, bucket: 'available', amount }]
+  })
+  if (!replayed) await ctx.scheduler.runAfter(0, internal.tickets.settle.retryFloatSettlements, { accountId })
+  return txnId
+}
+
 export const review = mutation({
   args: { id: v.id('cashoutRequests'), decision: v.union(v.literal('approved'), v.literal('rejected'), v.literal('paid')) },
   returns: v.null(),
@@ -73,24 +86,37 @@ export const review = mutation({
     }
 
     const now = Date.now()
+    const closed = { closedAt: now, closedBy: identity.tokenIdentifier }
     if (decision === 'approved') {
-      const wallet = await ctx.db.get('wallets', row.walletId)
-      if (wallet?.status !== 'active') throw new ConvexError('This wallet is frozen.')
-      await ctx.db.patch('cashoutRequests', id, { status: decision, approvedAt: now, approvedBy: identity.tokenIdentifier })
+      const floatCreditTxnId = await creditFloat(ctx, row, identity.tokenIdentifier)
+      await ctx.db.patch('cashoutRequests', id, {
+        status: decision, approvedAt: now, approvedBy: identity.tokenIdentifier, floatCreditTxnId
+      })
       return null
     }
 
-    // The banker records a completed payment. Redeemed credits return to issuance.
-    const destination: Leg = decision === 'paid'
-      ? { walletId: (await getSystemWallet(ctx, 'issuance'))._id, bucket: 'available', amount: row.amount }
-      : { walletId: row.walletId, bucket: 'available', amount: row.amount }
+    if (decision === 'paid') {
+      // Requests approved under the old flow still have their credits on hold.
+      const floatCreditTxnId = row.floatCreditTxnId ?? await creditFloat(ctx, row, row.approvedBy ?? identity.tokenIdentifier)
+      await ctx.db.patch('cashoutRequests', id, { status: decision, floatCreditTxnId, ...closed })
+      return null
+    }
+
+    let debit: Leg = { walletId: row.walletId, bucket: 'held', amount: -row.amount }
+    if (row.floatCreditTxnId) {
+      const { float } = await getPartnerWallets(ctx, row.accountId)
+      if (float.available - row.amount < (float.floor ?? 0)) {
+        throw new ConvexError('The float has insufficient credits to refund this cashout.')
+      }
+      debit = { walletId: float._id, bucket: 'available', amount: -row.amount }
+    }
     await post(ctx, {
-      kind: decision === 'paid' ? 'cashoutPaid' : 'cashoutRelease',
+      kind: 'cashoutRelease',
       idempotencyKey: `cashout-${decision}:${id}`, actorTokenIdentifier: identity.tokenIdentifier,
       accountId: row.accountId, ref: { type: 'cashout', id }, memo: null,
-      legs: [{ walletId: row.walletId, bucket: 'held', amount: -row.amount }, destination]
+      legs: [debit, { walletId: row.walletId, bucket: 'available', amount: row.amount }]
     })
-    await ctx.db.patch('cashoutRequests', id, { status: decision, closedAt: now, closedBy: identity.tokenIdentifier })
+    await ctx.db.patch('cashoutRequests', id, { status: decision, ...closed })
     return null
   }
 })
