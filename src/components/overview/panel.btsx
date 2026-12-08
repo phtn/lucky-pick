@@ -34,7 +34,7 @@ section(className={cn('overview-panel', bare && 'overview-panel--bare', classNam
       else
         span #{title}
     if meta
-      span(className='font-mono text-2xs uppercase tracking-[0.14em] text-muted-foreground') #{meta}
+      span(className='font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground') #{meta}
     span(className='overview-rule' aria-hidden={true})
   div(id={contentId} className='overview-disclosure' data-open={isOpen} inert={!isOpen} aria-hidden={!isOpen})
     div(className='overview-disclosure-clip')

@@ -8,10 +8,11 @@ import { useConvexQueryState } from '@/hooks/use-convex-query'
 import { convexClient } from '@/lib/convex-client'
 import { api } from '@@/convex/_generated/api'
 import type { Id } from '@@/convex/_generated/dataModel'
+import { formatCredits } from '@/lib/money/credits';
+import { formatDate } from "../lib/format.ts";
 
 module
   type Wallet = FunctionReturnType<typeof api.money.cashouts.mine>['wallets'][number]
-  const credits = (amount: number) => `${amount.toLocaleString('en-US')} CR`
   const readAmount = (text: string) => /^\d+$/.test(text) ? Number(text) : NaN
   const date = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' })
   const statusLabel = { pending: 'Pending approval', approved: 'Approved · awaiting payment', rejected: 'Rejected · credits returned', paid: 'Paid' }
@@ -54,14 +55,14 @@ component RequestForm
       if (valid && !busy && wallet.canRequest) void form.handleSubmit()
     }
 
-  form(className='grid gap-2' onSubmit={submit})
-    label(htmlFor={inputId} className='text-sm font-medium') Amount in credits
-    div(className='flex flex-wrap gap-2')
+  form(className='grid gap-4' onSubmit={submit})
+    label(htmlFor={inputId} className='text-sm font-medium') Enter amount
+    div(className='flex flex-wrap gap-6')
       Input(
         ~ id={inputId}
         ~ inputMode='numeric'
         ~ autoComplete='off'
-        ~ className='w-36'
+        ~ className='w-48! rounded-lg! bg-border/50'
         ~ value={field.state.value}
         ~ aria-describedby={hintId}
         ~ aria-invalid={invalid}
@@ -69,8 +70,8 @@ component RequestForm
         ~ onInput={(event: Event) => field.handleChange((event.currentTarget as HTMLInputElement).value)}
         ~ onBlur={field.handleBlur}
         ~ )
-      Button(type='submit' size='sm' disabled={!valid || busy || !wallet.canRequest}) #{busy ? 'Sending…' : 'Send cashout request'}
-    p(id={hintId} className={invalid ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}) #{invalid ? `Enter a whole number from 1 to ${credits(wallet.available)}.` : `${credits(wallet.available)} available at ${wallet.accountName}.`}
+      Button(type='submit' size='lg' disabled={!valid || busy || !wallet.canRequest}) #{busy ? 'Processing…' : 'Withdraw'}
+    p(id={hintId} className={invalid ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}) #{invalid ? `Enter a whole number from 1 to ${formatCredits(wallet.available)}.` : ``}
     if !wallet.canRequest
       p(className='text-sm text-muted-foreground') Cashout requests are currently unavailable for this wallet.
     if error
@@ -88,7 +89,7 @@ setup
     ?? wallets.find((item) => item.canRequest)
     ?? wallets[0]
 
-Panel(title='Cash out' description='Your banker reviews the request. The requested credits stay on hold while it is open.' collapsible={false})
+Panel(title='Cash-out' description='Your banker reviews the request. The requested credits stay on hold while it is open.' collapsible={false} meta={`BALANCE ${formatCredits(wallet?.available ?? 0)}`})
   div(className='grid gap-4')
     if error && value === undefined
       div(className='flex flex-wrap items-center gap-3')
@@ -110,11 +111,13 @@ Panel(title='Cash out' description='Your banker reviews the request. The request
 
     if value && value.requests.length > 0
       section(className='border-t border-border pt-3' aria-label='Recent cashout requests')
-        h3(className='mb-2 text-sm font-medium') Recent requests
+        h3(className='mb-2 text-lg font-[450] tracking-tight capitalize') Recent requests
         ul(className='divide-y divide-border/60')
           each item in value.requests key item.id
-            li(className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm')
+            li(className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-base')
               div
-                p #{credits(item.amount)} · #{item.accountName}
-                time(className='text-xs text-muted-foreground' dateTime={new Date(item.createdAt).toISOString()}) #{date.format(item.createdAt)}
-              span(className='text-xs font-medium') #{statusLabel[item.status]}
+                p(className='font-[500]') #{formatCredits(item.amount)}
+                // · #{item.accountName}
+
+                time(className='text-sm text-muted-foreground' dateTime={new Date(item.createdAt).toISOString()}) #{formatDate(new Date(item.createdAt).toDateString())}
+              span(className='text-sm capitalize') #{statusLabel[item.status]}
