@@ -82,6 +82,24 @@ test('prize rules match the board: jackpot tiers for six-number tickets, all-or-
   expect(ticketPrize({ betType: 2, numbers: [1, 7], cost: 25 }, drawn, rules, 10_000)).toEqual({ hits: 1, prize: 0 })
 })
 
+test('a manually published draw settles a winning ticket after the Manila draw time', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2099-11-01T00:00:00+08:00'))
+  const { t, accountId, anaId } = await setup()
+  await buy(t, [[1, 2, 3, 4, 5, 6]])
+  const [ticket] = await t.withIdentity(ana).query(api.tickets.q.mine, {})
+  const input = { game: 'lotto', date: ticket!.drawDate!, time: null, numbers: '1-2-3-4-5-6', jackpot: '10000', winners: '1' } as const
+  const save = () => t.withIdentity(god).mutation(api.resultsImport.saveManual, input)
+
+  vi.setSystemTime(new Date(`${input.date}T20:59:59+08:00`))
+  await expect(save()).rejects.toThrow('after the draw time')
+  vi.setSystemTime(new Date(`${input.date}T21:00:00+08:00`))
+  expect(await save()).toEqual({ added: true })
+  await runScheduled(t)
+  expect((await t.withIdentity(ana).query(api.tickets.q.mine, {}))[0]).toMatchObject({ status: 'won', prizeWon: 10_000 })
+  expect(await balances(t, accountId, anaId)).toEqual({ available: 10_975, held: 0, earnings: 25, float: 39_000 })
+})
+
 test('a new result settles every ticket in its draw, moving stakes and prizes through the ledger', async () => {
   vi.useFakeTimers()
   const { t, accountId, anaId } = await setup()

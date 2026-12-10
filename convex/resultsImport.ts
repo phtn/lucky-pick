@@ -1,10 +1,13 @@
 import { paginationOptsValidator, paginationResultValidator, type UserIdentity } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
-import { parseRawResults } from '../src/lib/results-import'
+import { parseRawResults, type ImportedResult } from '../src/lib/results-import'
+import { normalizeManualResult } from '../src/lib/results-normalize'
 import type { LotteryResult, ResultGameId } from '../src/lib/results'
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
+import { requireGodIdentity } from './accounts/helpers'
 import { CSV_DRAW_IDS } from './csvBaseline'
-import { publicResult, resultGame } from './resultValidators'
+import { publicResult, resultFields, resultGame } from './resultValidators'
+import { DRAW_TIME } from './tickets/d'
 import { scheduleSettlements } from './tickets/settle'
 
 const csvDrawIds = new Set(CSV_DRAW_IDS)
@@ -21,6 +24,12 @@ const importPlan = v.object({
   issues: v.array(v.object({ line: v.number(), message: v.string() })),
   records: v.array(v.object({ game: resultGame, record: publicResult, line: v.number() })),
 })
+
+async function hasResult(ctx: QueryCtx, drawId: string) {
+  if (csvDrawIds.has(drawId)) return true
+  const existing = await ctx.db.query('historicalResults').withIndex('by_drawId', q => q.eq('drawId', drawId)).unique()
+  return existing !== null
+}
 
 async function planImport(ctx: QueryCtx, text: string) {
   let parsed: ReturnType<typeof parseRawResults>
@@ -39,14 +48,7 @@ async function planImport(ctx: QueryCtx, text: string) {
   const records: typeof parsed.records = []
   const counts = new Map<ResultGameId, number>()
   for (const item of parsed.records) {
-    if (csvDrawIds.has(item.record.id)) {
-      skipped++
-      continue
-    }
-    const existing = await ctx.db.query('historicalResults')
-      .withIndex('by_drawId', q => q.eq('drawId', item.record.id))
-      .unique()
-    if (existing) {
+    if (await hasResult(ctx, item.record.id)) {
       skipped++
       continue
     }
@@ -111,21 +113,25 @@ const importResult = v.object({
   byGame: v.array(v.object({ game: resultGame, added: v.number() })),
 })
 
+async function insertResults(ctx: MutationCtx, results: Pick<ImportedResult, 'game' | 'record'>[], importedBy: string) {
+  const importedAt = Date.now()
+  // Each indexed read participates in this transaction. Concurrent imports
+  // conflict and retry rather than inserting the same draw twice.
+  for (const { game, record } of results) {
+    const { id, ...fields } = record
+    await ctx.db.insert('historicalResults', { drawId: id, game, ...fields, importedBy, importedAt })
+  }
+  // A new result settles every ticket entered in its draw.
+  await scheduleSettlements(ctx, results.map(({ game, record }) => ({ game, date: record.date })))
+}
+
 async function commitImport(ctx: MutationCtx, text: string, importedBy: string) {
   const plan = await planImport(ctx, text)
   if (plan.issues.length) {
     const first = plan.issues[0]!
     throw new ConvexError(`Line ${first.line}: ${first.message} Fix all invalid rows before importing.`)
   }
-  const importedAt = Date.now()
-  // Each indexed read participates in this transaction. Concurrent imports
-  // conflict and retry rather than inserting the same draw twice.
-  for (const { game, record } of plan.records) {
-    const { id, ...fields } = record
-    await ctx.db.insert('historicalResults', { drawId: id, game, ...fields, importedBy, importedAt })
-  }
-  // A new result settles every ticket entered in its draw.
-  await scheduleSettlements(ctx, plan.records.map(({ game, record }) => ({ game, date: record.date })))
+  await insertResults(ctx, plan.records, importedBy)
   return { added: plan.added, skipped: plan.skipped, byGame: plan.byGame }
 }
 
@@ -137,6 +143,31 @@ export const save = mutation({
     if (!canImport(identity)) throw new ConvexError('Sign in to import shared results.')
     return commitImport(ctx, args.text, identity.tokenIdentifier)
   },
+})
+
+export const saveManual = mutation({
+  args: {
+    game: resultGame, date: v.string(), time: resultFields.time,
+    numbers: v.string(), jackpot: v.string(), winners: v.string()
+  },
+  returns: v.object({ added: v.boolean() }),
+  handler: async (ctx, args) => {
+    const identity = await requireGodIdentity(ctx)
+    let record: LotteryResult
+    try {
+      record = normalizeManualResult(args)
+    } catch (error) {
+      throw new ConvexError(error instanceof Error ? error.message : 'Invalid draw result.')
+    }
+
+    const time = record.time ? `${12 + Number.parseInt(record.time, 10)}:00` : DRAW_TIME
+    if (Date.now() < Date.parse(`${record.date}T${time}:00+08:00`)) {
+      throw new ConvexError('Publish the result after the draw time in Manila.')
+    }
+    if (await hasResult(ctx, record.id)) return { added: false }
+    await insertResults(ctx, [{ game: args.game, record }], identity.tokenIdentifier)
+    return { added: true }
+  }
 })
 
 /** Server-side import for scheduled sources (e.g. the nightly PCSO sync). */

@@ -1,7 +1,32 @@
-import type { LotteryResult, ResultGame } from './results'
+import { RESULT_GAMES, type LotteryResult, type ResultGame, type ResultGameId } from './results'
 
 export const RESULT_TIMES = ['2PM', '5PM', '9PM'] as const
 const missing = (value: string) => ['', '-', '--', '_'].includes(value)
+
+export interface ManualResultInput {
+  game: ResultGameId
+  date: string
+  time: LotteryResult['time']
+  numbers: string
+  jackpot: string
+  winners: string
+}
+
+export function normalizeManualResult(input: ManualResultInput): LotteryResult {
+  const game = RESULT_GAMES.find(({ id }) => id === input.game)
+  if (!game) throw new Error('Select a game.')
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.date)
+  if (!date) throw new Error('Enter a valid draw date.')
+  if (game.timed !== (input.time !== null)) {
+    throw new Error(game.timed ? 'Select a draw time.' : 'This game does not use a draw time.')
+  }
+  const numbers = input.numbers.trim().split(/\s*[-,]\s*|\s+/).join('-')
+  if (missing(numbers)) throw new Error('Enter the winning numbers.')
+  return normalizeResultRow({
+    game: game.label, date: `${date[2]}/${date[3]}/${date[1]}`, time: input.time ?? '',
+    numbers, jackpot: input.jackpot.trim(), winners: input.winners.trim()
+  }, game)
+}
 
 export function parseResultDate(value: string): string {
   const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value)

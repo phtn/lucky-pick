@@ -11,8 +11,10 @@ module
   }
   const getDesktop = () => window.matchMedia(DESKTOP_QUERY).matches
   const getServerDesktop = () => false
+  const defaultTriggerClass = 'inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2'
   interface Props {
     trigger: string
+    triggerClassName?: string
     title: string
     description: string
     children?: OctaneNode
@@ -20,12 +22,12 @@ module
     onOpenChange?: Drawer.Root.Props['onOpenChange']
   }
 
-props { trigger, title, description, children, open, onOpenChange }: Props
+props { trigger, triggerClassName = defaultTriggerClass, title, description, children, open, onOpenChange }: Props
 setup
   const desktop = useSyncExternalStore(subscribeDesktop, getDesktop, getServerDesktop)
 
 Drawer.Root(open={open} onOpenChange={onOpenChange} swipeDirection={desktop ? 'right' : 'down'})
-  Drawer.Trigger(type='button' className='inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2') #{trigger}
+  Drawer.Trigger(type='button' className={triggerClassName}) #{trigger}
   Drawer.Portal
     Drawer.Backdrop(className='results-dive-backdrop fixed inset-0 z-50 bg-black/50')
     Drawer.Viewport(className='results-dive-viewport fixed inset-0 z-50')

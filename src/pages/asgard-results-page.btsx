@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'octane'
+import type { Drawer } from '@octanejs/base-ui/drawer'
+import ManualResultForm from '@/components/asgard/manual-result-form.btsx'
 import { Panel } from '@/components/overview'
 import Button from '@/components/ui/button.btsx'
+import ResultsDrawer from '@/components/ui/results-drawer.btsx'
 import { Icon } from '@/lib/icons'
 import { isAbortError, readErrorMessage } from '@/lib/asgard/errors'
-import { fetchResults, syncResults, type ResultsGame, type SyncSummary } from '@/lib/asgard/results'
+import { fetchResults, publishManualResult, syncResults, type ResultsGame, type SyncSummary } from '@/lib/asgard/results'
 import { formatCount } from '@/lib/overview/metrics'
+import type { ManualResultInput } from '@/lib/results-normalize'
 import { formatDraw } from '@/lib/tickets/format'
 import { cn } from '@/lib/utils'
 
@@ -39,6 +43,33 @@ setup
   const [error, setError] = useState<string | null>(null)
   const [isSyncing, setIsSyncing] = useState(false)
   const [syncNote, setSyncNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+  const [manualOpen, setManualOpen] = useState(false)
+  const [isPublishing, setIsPublishing] = useState(false)
+  const [manualNotice, setManualNotice] = useState('')
+
+  const changeManualOpen: NonNullable<Drawer.Root.Props['onOpenChange']> = (open, event) => {
+    if (!open && isPublishing) {
+      event.cancel()
+      return
+    }
+    if (open) setManualNotice('')
+    setManualOpen(open)
+  }
+
+  const publish = async (input: ManualResultInput) => {
+    setIsPublishing(true)
+    try {
+      const body = await publishManualResult(input)
+      if (!body.manual) throw new Error('Could not confirm that the result was published.')
+      if (!body.manual.added) throw new Error('A result already exists for that draw.')
+      setGames(body.games)
+      setStatus('ready')
+      setManualOpen(false)
+      setManualNotice('Result published.')
+    } finally {
+      setIsPublishing(false)
+    }
+  }
 
   const sync = async () => {
     setIsSyncing(true)
@@ -82,11 +113,22 @@ section(className='flex min-h-0 flex-col')
           ~ title={syncNote.text}
           ~ )
           | #{syncNote.text}
-      Button(type='button' size='sm' variant='secondary' disabled={isSyncing} onClick={() => void sync()})
+      ResultsDrawer(
+        ~ trigger='Enter result'
+        ~ triggerClassName='inline-flex h-7 shrink-0 items-center justify-center rounded-lg border border-border bg-background px-2.5 text-[0.8rem] font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2'
+        ~ title='Manual result'
+        ~ description='Publishing saves the draw and starts settlement for any matching tickets.'
+        ~ open={manualOpen}
+        ~ onOpenChange={changeManualOpen}
+        ~ )
+        ManualResultForm(publish={publish} cancel={() => setManualOpen(false)} disabled={isSyncing})
+      Button(type='button' size='sm' variant='secondary' disabled={isSyncing || isPublishing} onClick={() => void sync()})
         Icon(name={isSyncing ? 'spinner' : 'refresh'} size={14} className={cn(isSyncing && 'animate-spin')})
         span #{isSyncing ? 'Syncing…' : 'Sync from PCSO'}
 
   div(className={scrollerClass})
+    if manualNotice
+      p(className='pt-4 text-sm text-foreground' role='status') #{manualNotice}
     if status === 'loading'
       div(className='flex items-center gap-3 py-10')
         Icon(name='spinner' size={16} className='animate-spin text-muted-foreground')

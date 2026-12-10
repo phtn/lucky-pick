@@ -1,0 +1,86 @@
+import { useId, useState } from 'octane'
+import { useField, useForm, useSelector } from '@octanejs/tanstack-form'
+import Button from '@/components/ui/button.btsx'
+import Input from '@/components/ui/input.btsx'
+import { readErrorMessage } from '@/lib/asgard/errors'
+import { RESULT_GAMES } from '@/lib/results'
+import { normalizeManualResult, RESULT_TIMES, type ManualResultInput } from '@/lib/results-normalize'
+import { MANILA_OFFSET_MS } from '@/lib/tickets/manila-time'
+
+module
+  const readValue = (event: Event) => (event.currentTarget as HTMLInputElement | HTMLSelectElement).value
+  const fieldClass = 'grid min-w-0 gap-1.5 text-sm font-medium'
+  const selectClass = 'h-9 w-full rounded-xs border border-border bg-sidebar px-3 text-sm'
+
+props { publish, cancel, disabled }: { publish: (input: ManualResultInput) => Promise<void>; cancel: VoidFunction; disabled: boolean }
+setup
+  const numbersHelp = useId()
+  const today = new Date(Date.now() + MANILA_OFFSET_MS).toISOString().slice(0, 10)
+  const [error, setError] = useState<string | null>(null)
+  const form = useForm({
+    defaultValues: { game: 'lotto', date: today, time: '9PM', numbers: '', jackpot: '', winners: '' } as ManualResultInput,
+    onSubmit: async ({ value }) => {
+      setError(null)
+      const game = RESULT_GAMES.find(({ id }) => id === value.game)
+      const input = { ...value, time: game?.timed ? value.time : null }
+      try {
+        normalizeManualResult(input)
+        await publish(input)
+      } catch (reason) {
+        setError(readErrorMessage(reason, 'Could not publish the result.'))
+      }
+    }
+  })
+  const game = useField({ form, name: 'game' })
+  const date = useField({ form, name: 'date' })
+  const time = useField({ form, name: 'time' })
+  const numbers = useField({ form, name: 'numbers' })
+  const jackpot = useField({ form, name: 'jackpot' })
+  const winners = useField({ form, name: 'winners' })
+  const selectedGame = RESULT_GAMES.find(({ id }) => id === game.state.value) ?? RESULT_GAMES[0]
+  const submitting = useSelector(form.store, (state) => state.isSubmitting)
+  const chooseGame = (event: Event) => {
+    const id = readValue(event)
+    const option = RESULT_GAMES.find((game) => game.id === id)
+    if (option) game.handleChange(option.id)
+  }
+  const chooseTime = (event: Event) => {
+    const value = readValue(event)
+    time.handleChange(RESULT_TIMES.find((option) => option === value) ?? null)
+  }
+  const submit = (event: Event) => {
+    event.preventDefault()
+    if (!submitting && !disabled) void form.handleSubmit()
+  }
+
+form(className='space-y-4' onSubmit={submit})
+  fieldset(className='grid gap-4 sm:grid-cols-2' disabled={disabled || submitting})
+    label(className={fieldClass})
+      span Game
+      select(className={selectClass} value={game.state.value} onChange={chooseGame} onBlur={game.handleBlur})
+        each option in RESULT_GAMES key option.id
+          option(value={option.id}) #{option.label}
+    label(className={fieldClass})
+      span Draw date (Manila)
+      Input(type='date' value={date.state.value} max={today} required onInput={(event: Event) => date.handleChange(readValue(event))} onBlur={date.handleBlur})
+    if selectedGame.timed
+      label(className={fieldClass})
+        span Draw time (Manila)
+        select(className={selectClass} value={time.state.value ?? ''} onChange={chooseTime} onBlur={time.handleBlur})
+          each option in RESULT_TIMES key option
+            option(value={option}) #{option}
+    label(className={fieldClass + ' sm:col-span-2'})
+      span Winning numbers
+      Input(value={numbers.state.value} aria-describedby={numbersHelp} required maxLength={64} onInput={(event: Event) => numbers.handleChange(readValue(event))} onBlur={numbers.handleBlur})
+      span(id={numbersHelp} className='text-xs font-normal text-muted-foreground') Enter #{selectedGame.count}#{selectedGame.unique ? ' different' : ''} numbers from #{selectedGame.min} to #{selectedGame.max}, separated by spaces or dashes.
+    label(className={fieldClass})
+      span Jackpot (₱)
+      Input(inputMode='decimal' value={jackpot.state.value} placeholder='0.00' required maxLength={24} onInput={(event: Event) => jackpot.handleChange(readValue(event))} onBlur={jackpot.handleBlur})
+    label(className={fieldClass})
+      span Official winner count (optional)
+      Input(inputMode='numeric' value={winners.state.value} maxLength={16} onInput={(event: Event) => winners.handleChange(readValue(event))} onBlur={winners.handleBlur})
+  if error
+    p(className='text-sm text-destructive' role='alert') #{error}
+  div(className='flex flex-wrap justify-end gap-2')
+    Button(type='button' size='sm' variant='outline' disabled={submitting} onClick={cancel}) Cancel
+    Button(type='submit' size='sm' disabled={disabled || submitting}) #{submitting ? 'Publishing…' : 'Publish result'}

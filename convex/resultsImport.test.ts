@@ -1,7 +1,9 @@
 /// <reference types="vite/client" />
+import type { FunctionArgs } from 'convex/server'
 import { convexTest } from 'convex-test'
 import { expect, test } from 'vitest'
 import { api } from './_generated/api'
+import { god, staff } from './lib/testIdentities'
 import schema from './schema'
 
 const modules = import.meta.glob('./**/*.ts')
@@ -9,6 +11,33 @@ const issuer = 'https://securetoken.google.com/lucky-pick-345'
 const identity = { issuer, subject: 'importer', tokenIdentifier: `${issuer}|importer` }
 const row = (day: string, numbers = '01-02-03-04-05-06') => `Lotto 6/42\t${numbers}\t${day}\t10,000,000.00\t0`
 const lottoPage = { game: 'lotto' as const, paginationOpts: { numItems: 100, cursor: null } }
+
+test('manual publishing requires a god and keeps stored or bundled draws intact', async () => {
+  const t = convexTest(schema, modules)
+  const input = { game: 'lotto', date: '2010-10-08', time: null, numbers: '01, 02, 03, 04, 05, 06', jackpot: '10,000.52', winners: '' } as const
+  for (const caller of [t, t.withIdentity(identity), t.withIdentity(staff)]) {
+    await expect(caller.mutation(api.resultsImport.saveManual, input)).rejects.toThrow('requires a god account')
+  }
+
+  const save = (args: FunctionArgs<typeof api.resultsImport.saveManual>) =>
+    t.withIdentity(god).mutation(api.resultsImport.saveManual, args)
+  await expect(save({ ...input, date: '2099-10-08' })).rejects.toThrow('after the draw time')
+  await expect(save({ ...input, numbers: '1-1-2-3-4-5' })).rejects.toThrow('Invalid winning numbers')
+  await expect(save({ ...input, date: '2010-02-30' })).rejects.toThrow('Invalid calendar date')
+  await expect(save({ ...input, game: '3d', numbers: '0-2-2' })).rejects.toThrow('Select a draw time')
+  expect(await save({ ...input, date: '2026-09-19' })).toEqual({ added: false })
+  expect(await save(input)).toEqual({ added: true })
+  expect(await save({ ...input, numbers: '7-8-9-10-11-12' })).toEqual({ added: false })
+  expect((await t.query(api.resultsImport.list, lottoPage)).page).toMatchObject([
+    { numbers: [1, 2, 3, 4, 5, 6], jackpotCents: 1_000_052, winners: null }
+  ])
+  const stored = await t.run((ctx) => ctx.db.query('historicalResults').withIndex('by_drawId', (q) => q.eq('drawId', 'lotto:2010-10-08:daily')).unique())
+  expect(stored?.importedBy).toBe(god.tokenIdentifier)
+  expect(await save({ ...input, game: '3d', time: '5PM', numbers: '0 2 2' })).toEqual({ added: true })
+  expect((await t.query(api.resultsImport.list, { ...lottoPage, game: '3d' })).page).toMatchObject([
+    { time: '5PM', numbers: [0, 2, 2] }
+  ])
+})
 
 test('public reads are allowed; anonymous and wrong-issuer identities cannot import', async () => {
   const t = convexTest(schema, modules)
