@@ -11,7 +11,16 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   },
-  html: { template: './index.html' },
+  html: {
+    template: './index.html',
+    templateParameters: {
+      siteOrigin: new URL(process.env.PUBLIC_SITE_URL || 'https://lucky-pick.phtn458.workers.dev').origin,
+      pageTitle: 'Lucky Pick 3 | Philippine Lotto Simulator and Results',
+      pageDescription:
+        'Pick numbers for five Philippine lotto games, simulate a draw, and compare your picks with past PCSO results from Lotto 6/42 to Ultra Lotto 6/58.',
+      imageAlt: 'Lucky Pick 3 logo on a swirling lime green background'
+    }
+  },
   server: {
     proxy: {
       // Asgard's API lives in the Worker, which this dev server is not. Without

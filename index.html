@@ -4,10 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/assets/lp-logo-04.svg" />
-    <meta
-      name="description"
-      content="Pick your numbers across 6/42, 6/45, 6/49, 6/55 and 6/58, simulate a PCSO-style draw, and play locally with friends."
-    />
+    <title><%= pageTitle %></title>
+    <meta name="description" content="<%= pageDescription %>" />
+    <link rel="canonical" href="<%= siteOrigin %>/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lucky Pick 3" />
+    <meta property="og:locale" content="en_PH" />
+    <meta property="og:url" content="<%= siteOrigin %>/" />
+    <meta property="og:title" content="<%= pageTitle %>" />
+    <meta property="og:description" content="<%= pageDescription %>" />
+    <meta property="og:image" content="<%= siteOrigin %>/assets/lp-og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="<%= imageAlt %>" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= pageTitle %>" />
+    <meta name="twitter:description" content="<%= pageDescription %>" />
+    <meta name="twitter:image" content="<%= siteOrigin %>/assets/lp-twitter.jpg" />
+    <meta name="twitter:image:alt" content="<%= imageAlt %>" />
     <style>
       @font-face {
         font-family: 'ARK';
@@ -52,7 +69,6 @@
         font-display: fallback;
       }
     </style>
-    <title>Lucky Pick 3</title>
     <script>
       // Runs before first paint so the stored theme never flashes the default one.
       ;(function () {
