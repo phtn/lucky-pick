@@ -105,11 +105,11 @@ section(className='flex min-h-0 flex-col')
   header(className='asgard-topbar')
     div(className='min-w-0')
       h1(className='font-sans text-base font-[450] leading-none tracking-tight text-foreground') Results
-    div(className='flex min-w-0 items-center gap-3')
+    div(className='flex min-w-0 items-center gap-3 max-md:w-full max-md:flex-wrap max-md:gap-2 max-md:[&>button]:min-h-10 max-md:[&>button]:flex-1 max-md:[&>button]:whitespace-nowrap')
       if syncNote
         p(
           ~ role='status'
-          ~ className={cn('hidden truncate text-xs sm:block', syncNote.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}
+          ~ className={cn('hidden truncate text-xs sm:block max-md:w-full', syncNote.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}
           ~ title={syncNote.text}
           ~ )
           | #{syncNote.text}
@@ -151,7 +151,7 @@ section(className='flex min-h-0 flex-col')
               fragment
                 // Each header cell repeats the width and breakpoint of the cell
                 // below it, so the two must change together.
-                div(className='flex items-center gap-x-4 pb-2')
+                div(className='flex items-center gap-x-4 pb-2 max-md:hidden')
                   span(className={cn(headClass, 'w-40 shrink-0')}) Draw
                   span(className={cn(headClass, 'w-20 shrink-0 text-right')}) Winners
                   span(className={cn(headClass, 'min-w-0 flex-1')}) Numbers
@@ -159,26 +159,37 @@ section(className='flex min-h-0 flex-col')
                   span(className={cn(headClass, 'w-28 shrink-0 text-right')}) Payout
                 ul(className='overview-feed')
                   each draw in game.draws key draw.drawId
-                    li(className='flex items-start gap-x-4')
-                      div(className='w-40 min-w-0 shrink-0')
+                    li(className='flex items-start gap-x-4 max-md:grid max-sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] sm:max-md:grid-cols-3 max-md:gap-2 max-md:[&>*]:w-auto')
+                      div(className='w-40 min-w-0 shrink-0 sm:max-md:col-span-2')
+                        span(className={cn(headClass, 'block md:hidden')}) Draw
                         p(className='truncate font-mono text-sm text-foreground') #{formatDraw(draw.date, null)}
-                        p(className='truncate font-mono text-2xs text-muted-foreground' title='Drawn numbers') #{formatNumbers(draw.numbers)}
+                        p(className='truncate font-mono text-2xs max-md:whitespace-normal text-muted-foreground' title='Drawn numbers') #{formatNumbers(draw.numbers)}
                       // A `+` marks a draw with more winners than were read.
-                      span(className={cn('w-20 shrink-0 text-right', cellClass, draw.winners > 0 ? 'text-foreground' : 'text-muted-foreground')}) #{formatCount(draw.winners)}#{draw.partial ? '+' : ''}
+                      span(className={cn('w-20 shrink-0 text-right', cellClass, draw.winners > 0 ? 'text-foreground' : 'text-muted-foreground')})
+                        span(className={cn(headClass, 'block md:hidden')}) Winners
+                        | #{formatCount(draw.winners)}#{draw.partial ? '+' : ''}
                       if draw.tickets.length === 0
                         fragment
-                          p(className='min-w-0 flex-1 text-sm text-muted-foreground') —
-                          p(className='hidden w-40 shrink-0 text-sm text-muted-foreground sm:block') —
+                          p(className='min-w-0 flex-1 text-sm text-muted-foreground')
+                            span(className={cn(headClass, 'block md:hidden')}) Numbers
+                            | —
+                          p(className='hidden w-40 shrink-0 text-sm text-muted-foreground sm:block')
+                            span(className={cn(headClass, 'block md:hidden')}) Banker
+                            | —
                       else
                         fragment
                           // One winning ticket per line; its banker sits on the
                           // same line in the next column.
                           div(className='min-w-0 flex-1')
+                            span(className={cn(headClass, 'block md:hidden')}) Numbers
                             each ticket in draw.tickets key ticket.ticketId
-                              p(className={cn('truncate text-foreground', cellClass)}) #{formatNumbers(ticket.numbers)}
+                              p(className={cn('truncate text-foreground max-sm:text-xs max-sm:tracking-tight max-sm:whitespace-normal', cellClass)}) #{formatNumbers(ticket.numbers)}
                           div(className='hidden w-40 min-w-0 shrink-0 sm:block')
+                            span(className={cn(headClass, 'block md:hidden')}) Banker
                             each ticket in draw.tickets key ticket.ticketId
                               p(className='truncate text-sm text-muted-foreground' title={ticket.banker}) #{ticket.banker}
-                      span(className={cn('w-28 shrink-0 text-right font-mono text-sm tabular-nums', draw.payout > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}) #{formatCredits(draw.payout)}#{draw.partial ? '+' : ''}
+                      span(className={cn('w-28 shrink-0 text-right font-mono text-sm tabular-nums', draw.payout > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')})
+                        span(className={cn(headClass, 'block md:hidden')}) Payout
+                        | #{formatCredits(draw.payout)}#{draw.partial ? '+' : ''}
 
         div(aria-hidden={true} className='h-20 w-full')

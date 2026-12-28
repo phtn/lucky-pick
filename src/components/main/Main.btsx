@@ -12,7 +12,7 @@ import { Link } from '@octanejs/tanstack-router';
 
 component HeroImage
   props {className}: {className?: ClassValue}
-  div(className={cn('hero-reveal col-span-3 size-full space-y-4 flex flex-col items-center justify-center h-100', className)})
+  div(className={cn('hero-reveal md:col-span-3 size-full space-y-4 flex flex-col items-center justify-center h-100', className)})
     div(className='w-full')
       img(
         ~ src={'./assets/lp-banner-06.webp'}
@@ -40,14 +40,14 @@ setup
   const pathname = usePathname();
   const session = {};
 div(className={cn('app-shell', pathname === '/tickets' && 'tickets-shell')})
-  div(className="app-frame h-screen relative z-10 w-full max-w-[1480px] mx-auto md:px-4 px-2 pt-4 md:py-2 overflow-x-hidden")
+  div(className="app-frame h-screen max-md:h-dvh relative z-10 w-full max-w-[1480px] mx-auto md:px-4 px-2 pt-4 md:py-2 overflow-x-hidden")
     AnalyticsSessionContext(value={session})
       AppHeader
 
     if !isAppPagePath(pathname)
       div(className='font-sans grid grid-cols-1 md:grid-cols-5 md:items-center _md:border-t w-full md:h-200 pt-6 md:pt-0 md:max-w-6xl mx-auto')
-        HeroImage(className='flex md:hidden h-72 [--hero-delay:160ms]')
-        div(className='col-span-2 gap-6 flex flex-col justify-center min-h-60 md:min-h-80')
+        HeroImage(className='flex md:hidden h-72 max-md:min-h-72 max-md:h-auto max-md:aspect-[43/24] [--hero-delay:160ms]')
+        div(className='md:col-span-2 gap-6 flex flex-col justify-center min-h-60 md:min-h-80')
           h1(className={"text-5xl md:text-6xl font-black tracking-tight md:block flex flex-col items-center"})
             span(className='hero-rise [--hero-delay:40ms] block font-ark font-bold text-[#92fb06] text-8xl md:text-9xl tracking-tight leading-24 md:leading-28') #{"360x"}
             div(className='hero-rise [--hero-delay:100ms]')

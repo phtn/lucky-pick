@@ -409,10 +409,10 @@ section(className='overview-page relative min-w-0 pt-4 [overflow-wrap:anywhere] 
       div(className='flex min-w-0 items-start gap-3 sm:gap-4')
         UserAvatar(avatarUrl={avatarUrl} onError={() => setBrokenPhotoUrl(photoUrl)})
         div(className='min-w-0')
-          h1(className='overview-title font-sans font-medium leading-tight text-foreground portrait:text-lg! whitespace-nowrap') #{name || 'Your profile'}
+          h1(className='overview-title font-sans font-medium leading-tight text-foreground portrait:text-lg! md:whitespace-nowrap') #{name || 'Your profile'}
           p(className='mt-1 font-mono text-xs text-muted-foreground') #{email || 'No email on this account'}
           // p(className='mt-2 text-sm text-muted-foreground') Monitor your wallet &amp; ticket activity.
-      div(className='flex items-center gap-x-3 gap-y-1.5 sm:gap-x-5')
+      div(className='flex items-center gap-x-3 gap-y-1.5 sm:gap-x-5 max-md:shrink-0 max-md:self-start max-md:whitespace-nowrap')
         if isVerified
           span(className={cn(chipClass, 'bg-chart-good/15 text-emerald-700 dark:text-emerald-400')}) verified
         else
@@ -468,7 +468,7 @@ section(className='overview-page relative min-w-0 pt-4 [overflow-wrap:anywhere] 
           ~ items={tabs}
           ~ onSelect={setSelectedTab}
           ~ label='Profile sections'
-          ~ className='w-full min-w-0 justify-self-start gap-1 sm:w-auto sm:gap-6 [&>[data-tab]]:min-h-11 [&>[data-tab]]:min-w-0 [&>[data-tab]]:flex-1 [&>[data-tab]>span]:whitespace-normal sm:[&>[data-tab]]:flex-none'
+          ~ className='w-full min-w-0 justify-self-start gap-1 sm:w-auto sm:gap-6 [&>[data-tab]]:min-h-11 [&>[data-tab]]:min-w-0 [&>[data-tab]]:flex-1 max-sm:[&>[data-tab]:first-child:nth-last-of-type(3)]:basis-7 max-sm:[&>[data-tab]>span]:text-[13px] max-sm:tabular-nums md:[&>[data-tab]>span]:whitespace-normal sm:[&>[data-tab]]:flex-none'
           ~ )
 
         if activeTab === 'bankers'

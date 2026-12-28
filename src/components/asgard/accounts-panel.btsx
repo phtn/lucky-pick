@@ -43,13 +43,13 @@ module
   }
 
   const chipClassName =
-    'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3.5 font-sans font-[550] text-muted-foreground text-xs uppercase tracking-tight transition-colors'
+    'inline-flex h-7 max-md:h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 font-sans font-[550] text-muted-foreground text-xs uppercase tracking-tight transition-colors'
   const testChip = 'dark:border-emerald-400/40 border-emerald-400 bg-emerald-400 dark:bg-emerald-300/10 text-[#FFFFFF] dark:text-emerald-500 transition-colors duration-100 ease-out'
   const creditChip = 'dark:border-active/40 bg-active dark:bg-active/10 text-[#FFFFFF] dark:text-active transition-colors duration-100 ease-out'
 
-  const addButtonClassName = 'size-6 aspect-square flex items-center justify-center rounded-full bg-active text-white transition-colors duration-200 ease-out'
+  const addButtonClassName = 'size-6 max-md:size-9 aspect-square flex items-center justify-center rounded-full bg-active text-white transition-colors duration-200 ease-out'
   const actionButtonClassName =
-    'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border/50 px-2.5 font-mono text-xs uppercase tracking-wide text-muted-foreground transition-colors hover:bg-accent'
+    'inline-flex h-7 max-md:h-9 shrink-0 items-center gap-1.5 rounded-full border border-border/50 px-2.5 font-mono text-xs uppercase tracking-wide text-muted-foreground transition-colors hover:bg-accent'
 
   interface TextFieldProps {
     form: AccountForm
@@ -219,11 +219,11 @@ component CreditsField
 
 component AccountIdentity
   props { account }: { account: AccountRow }
-  div(className='flex min-w-0 items-center gap-1.5 md:gap-3')
-    span(className='grid size-6 shrink-0 place-items-center font-mono text-sm text-muted-foreground') #{getAccountInitials(account)}
+  div(className='flex min-w-0 items-center gap-1.5 md:gap-3 max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-y-1')
+    span(className='grid size-6 max-md:row-span-2 shrink-0 place-items-center font-mono text-sm text-muted-foreground') #{getAccountInitials(account)}
     div(className='min-w-0')
       p(className='truncate text-sm text-foreground') #{account.name}
-    div(className='flex min-w-0 items-center gap-0')
+    div(className='flex min-w-0 items-center gap-0 max-md:col-start-2')
       Icon(name='account' size={13} className='opacity-70')
       p(className='truncate font-mono text-xs text-muted-foreground') #{formatContactName(account.primaryContact.name)}
 
@@ -559,7 +559,7 @@ component CreateAccountForm
                 ~ placeholder='Search existing users by name or email'
                 ~ onInput={(event: Event) => setContactQuery((event.currentTarget as HTMLInputElement).value)}
                 ~ )
-              div(className={cn('flex h-5 items-center', {hidden: contactResults.length > 0})})
+              div(className={cn('flex min-h-5 md:h-5 items-center', {hidden: contactResults.length > 0})})
                 if contactSearchHint
                   p(className={cn('font-mono text-xs', searchError ? 'text-destructive' : 'text-muted-foreground')}) #{contactSearchHint}
               if contactResults.length > 0
@@ -611,11 +611,11 @@ component CreateAccountForm
       if submitError
         p(className={cn('mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive', ENTER_CLASS)} role='alert') #{submitError}
 
-    div(className='mt-3 flex items-center justify-between gap-3 border-t border-border/50 pt-3')
+    div(className='mt-3 flex items-center justify-between gap-3 max-md:flex-col max-md:items-stretch border-t border-border/50 pt-3')
       div(className='flex min-w-0 items-center gap-2')
         span(className={cn('size-1.5 shrink-0 rounded-full bg-current', statusToneClass, isSubmitting && 'animate-pulse')})
         span(className={cn('truncate font-sans text-xs', statusToneClass)}) #{statusLabel}
-      div(className='flex shrink-0 items-center gap-3')
+      div(className='flex shrink-0 items-center gap-3 max-md:justify-end')
         Button(type='button' size='sm' variant='secondary' disabled={isSubmitting} onClick={cancel}) Cancel
         Button(type='submit' size='sm' disabled={!canSubmit || isSubmitting})
           span #{isSubmitting ? 'Creating…' : 'Create account'}
@@ -672,10 +672,10 @@ setup
   }
 
 div(className='w-full')
-  header(className='flex h-12 items-center justify-between gap-3')
+  header(className='flex h-12 items-center justify-between gap-3 max-sm:h-auto max-sm:flex-col max-sm:items-stretch max-sm:gap-2 max-sm:pt-3')
     div(className='flex items-center gap-3')
       h2(className='font-sans font-[400] tracking-tight') Directory
-      h3(className='flex size-7 aspect-square items-center justify-center rounded-full bg-foreground/5 font-mono text-xs')
+      h3(className='flex size-7 max-md:w-12 max-md:shrink-0 max-md:tabular-nums aspect-square items-center justify-center rounded-full bg-foreground/5 font-mono text-xs')
         if rosterStatus === 'ready'
           span #{accounts.length}
         else
@@ -688,7 +688,7 @@ div(className='w-full')
         ~ className={cn(addButtonClassName, { 'bg-foreground! text-background': filters.create })}
         ~ )
         Icon(name='plus' size={14} className={cn('transition-transform duration-200 ease-out', {'rotate-135': filters.create})})
-    div(className='relative w-full max-w-xs')
+    div(className='relative w-full max-w-xs max-sm:max-w-none')
       Input(
         ~ type='search'
         ~ value={filters.q}
@@ -740,7 +740,7 @@ div(className='w-full')
               li(className='bg-foreground/[0.015] transition-colors hover:bg-accent')
                 Link(
                   ~ to={asgardAccountPath(consoleHostname, account.slug)}
-                  ~ className='flex flex-wrap items-center justify-between gap-3 px-1.5 py-4 md:px-3'
+                  ~ className='flex flex-wrap items-center justify-between gap-3 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] px-1.5 py-4 md:px-3'
                   ~ )
                   AccountIdentity(account={account})
                   div(className='flex min-w-0 flex-1 items-center justify-end md:gap-4')

@@ -92,7 +92,7 @@ setup
 
 section(aria-label='Historical lottery results' className='space-y-3')
   div(className='flex flex-wrap items-center justify-between gap-3')
-    div
+    div(className='max-sm:min-h-12')
       div(className='flex items-center gap-3')
         h2(className='text-lg font-medium tracking-tight') Historical results
         if dataset?.excludedRows ?? 0 > 0
@@ -100,9 +100,9 @@ section(aria-label='Historical lottery results' className='space-y-3')
             a(href={current?.reportUrl} download='results-data-issues.json' className='text-base underline decoration-dotted underline-offset-2') &darr;
 
       if dataset
-        p(className='mt-1 text-xs text-muted-foreground' role='status') #{dataset.records.length.toLocaleString()} records &middot; #{sharedAdded.toLocaleString()} draws &middot; #{dataset.excludedRows} duplicates
-    div(className='flex w-full flex-wrap items-center gap-2 sm:w-auto')
-      div(className='min-w-40 flex-1 sm:w-64')
+        p(className='mt-1 text-xs text-muted-foreground max-sm:tabular-nums' role='status') #{dataset.records.length.toLocaleString()} records &middot; #{sharedAdded.toLocaleString()} draws &middot; #{dataset.excludedRows} duplicates
+    div(className='flex w-full flex-wrap items-center gap-2 sm:w-auto max-sm:grid max-sm:grid-cols-2 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:px-2 max-sm:[&>button:last-child]:col-start-2')
+      div(className='min-w-40 flex-1 sm:w-64 max-sm:col-span-full')
         SelectOctane(
           ~ aria-label='Lottery game'
           ~ value={gameId}

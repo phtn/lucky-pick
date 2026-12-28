@@ -303,3 +303,38 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+@media (max-width: 767px) {
+  .asgard-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .asgard-topbar > div {
+    max-width: 100%;
+  }
+
+  /* The content pane already scrolls below the mobile navigation. */
+  .asgard-content > section > .overflow-scroll,
+  .asgard-content > section > .overflow-y-auto {
+    height: auto;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 639px) {
+  /* Give each name a full line above the paired numeric columns. */
+  .asgard-summary-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+
+  .asgard-summary-row > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .asgard-summary-row > span {
+    width: auto;
+  }
+}

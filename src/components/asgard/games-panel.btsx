@@ -20,7 +20,7 @@ module
   const labelClass = 'font-mono text-sm capitalize tracking-tighter text-muted-foreground'
   const inputClass =
     'h-7 w-20 rounded-xs bg-sidebar font-mono text-sm text-foreground text-center focus-visible:bg-background focus-visible:outline-active focus-visible:outline-[1px] focus-visible:outline-offset-0 disabled:opacity-50'
-  const stakesInputClass = `${inputClass} w-64`
+  const stakesInputClass = `${inputClass} w-64 max-md:min-w-0 max-md:flex-1 max-md:h-9`
 
   const betTypeLabel = (betType: BetType) => (betType === 6 ? '6/6' : `${betType}/6`)
 
@@ -148,20 +148,20 @@ component BetTypeCell
 
   div(
     ~ className={cn(
-    ~   'flex items-center justify-evenly gap-6 rounded-lg border border-border px-3 py-2 transition-opacity',
+    ~   'flex items-center justify-evenly gap-6 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-2 max-md:px-2 rounded-lg border border-border px-3 py-2 transition-opacity',
     ~   !bet.enabled && 'opacity-60'
     ~ )}
     ~ )
-    div(className='flex w-72 shrink-0 items-center gap-2')
-      div(className="flex items-center justify-between gap-4")
+    div(className='flex w-72 max-md:w-auto shrink-0 items-center gap-2')
+      div(className="flex items-center justify-between gap-4 max-md:gap-2")
         div
-          p(className=" font-[500] text-base tracking-widest") #{betTypeLabel(bet.betType)}
+          p(className=" font-[500] text-base tracking-widest max-md:whitespace-nowrap") #{betTypeLabel(bet.betType)}
         Squishy(ariaLabel={`${bet.enabled ? 'Disable' : 'Enable'} ${betTypeLabel(bet.betType)} on ${gameId}`} disabled={!isGameEnabled || isBusy} checked={bet.enabled && isGameEnabled} onChange={() => onToggle(bet.betType)} width={36} height={22} radius={13} stretch={80} trackOnColor="#079669" thumbOnColor="#ede9fe")
 
 
     Scrubfield(label="Ticket" suffix="PHP" showFill={true} onChange={previewCost} onCommit={commitCost} defaultValue={+costDraft} min={MIN_TICKET_COST} max={MAX_TICKET_COST} size="md" accent="#419cff" chipColor="#dedede40" className="dark:text-zinc-100" disabled={!bet.enabled || !isGameEnabled})
 
-    label(className='flex items-center gap-4 relative ml-8 ')
+    label(className='flex items-center gap-4 relative ml-8 max-md:col-span-full max-md:ml-0 max-md:gap-2')
       span(className={labelClass}) Stakes
       input(
         ~ type='text'
@@ -185,10 +185,10 @@ component GameCard
     const enabledCount = countEnabledBetTypes(row)
     const isGameBusy = pendingKeys.has(row.gameId)
 
-  section(className={cn('rounded-4xl border border-border/60 p-3 flex items-center gap-8', !row.enabled && 'bg-muted/20')})
-    img(src={`https://res.cloudinary.com/dx0heqhhe/image/upload/${bannerMap[+row.gameId.replace('/', '')]}.webp`} alt='' className='size-116 rounded-3xl')
+  section(className={cn('rounded-4xl border border-border/60 p-3 flex items-center gap-8 max-md:flex-col max-md:items-stretch max-md:gap-4', !row.enabled && 'bg-muted/20')})
+    img(src={`https://res.cloudinary.com/dx0heqhhe/image/upload/${bannerMap[+row.gameId.replace('/', '')]}.webp`} alt='' className='size-116 rounded-3xl max-md:mx-auto max-md:size-auto max-md:aspect-square max-md:w-full max-md:max-w-72')
 
-    div(className='flex flex-col ')
+    div(className='flex flex-col max-md:min-w-0')
       header(className='flex flex-wrap items-center justify-between gap-3 pb-3')
         div(className="flex items-center justify-between w-full")
           div
@@ -196,7 +196,7 @@ component GameCard
               span #{row.name}
               if isGameBusy
                 Icon(name='spinner' size={12} className='animate-spin text-muted-foreground')
-            p(className="mt-1 text-xs text-muted-foreground space-x-4")
+            p(className="mt-1 text-xs text-muted-foreground space-x-4 max-md:flex max-md:flex-col max-md:space-x-0")
               span(className={labelClass})
                 | #{enabledCount}
                 | #{'/6 bet types'}
@@ -328,7 +328,7 @@ setup
   const unconfigured = GAME_IDS.filter((gameId) => !games.some((game) => game.gameId === gameId))
 
 div(className='w-full')
-  header(className='flex h-12 items-center justify-between gap-3')
+  header(className='flex h-12 items-center justify-between gap-3 max-md:whitespace-nowrap')
     div(className='flex items-center gap-3')
       h2(className='font-sans font-[400] tracking-tight') Price grid
       h3(className='flex size-7 aspect-square items-center justify-center rounded-full bg-foreground/5 font-mono text-xs')

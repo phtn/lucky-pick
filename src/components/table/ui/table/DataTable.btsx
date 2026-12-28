@@ -360,7 +360,7 @@ section(className='relative overflow-hidden rounded-xs md:bg-btable-surface')
   // other control in it stands down for the duration. Hidden rather than
   // unmounted: they keep their own state and the row is whole again the moment
   // the field closes. `HyperSearch` never reports expanded on desktop.
-  div(className='flex items-center justify-between h-12 px-2 dark:bg-btable-sunken dark:md:bg-btable-surface')
+  div(className='flex items-center justify-between h-12 px-2 max-md:[&_button]:min-h-10 max-md:[&_button]:min-w-10 dark:bg-btable-sunken dark:md:bg-btable-surface')
     div(className={cn('flex items-end gap-1.5 md:gap-2 h-fit', isSearchExpanded && 'hidden md:flex')})
       ColumnView(
         ~ cols={leafColumns}
@@ -419,10 +419,10 @@ section(className='relative overflow-hidden rounded-xs md:bg-btable-surface')
               ~ pinnedColumnLayouts={pinnedColumnLayouts}
               ~ )
 
-  footer(className='flex min-h-[50px] items-center justify-between gap-5 border-t border-btable-sidebar-border bg-btable-surface p-3 md:p-0 text-xs')
-    div(className='flex items-center gap-4')
+  footer(className='flex min-h-[50px] items-center justify-between gap-5 max-md:flex-col max-md:gap-1 border-t border-btable-sidebar-border bg-btable-surface p-3 md:p-0 text-xs')
+    div(className='flex items-center gap-4 max-md:w-full max-md:justify-between max-md:gap-1')
       SelectOctane(
-        ~ className='text-xs'
+        ~ className='text-xs max-md:w-20 max-md:shrink-0'
         ~ controlClassName='bg-btable-surface! border-0! text-sm text-btable-muted-foreground'
         ~ menuPlacement='top'
         ~ value={String(tablePagination.pageSize)}
@@ -432,9 +432,9 @@ section(className='relative overflow-hidden rounded-xs md:bg-btable-surface')
       Popper(condition={isQuerying && !isSearchExpanded} lead={queryLabel} value={queryPercent.toFixed(0)} trail='%' role='status' className='text-orange-500 justify-end')
       Popper(condition={queryState.phase === 'error' && !isSearchExpanded} lead='error' trail='index interrupted')
       span(className='hidden sm:flex uppercase font-mono text-btable-active text-xs whitespace-nowrap') SHOWING #{visibleRows.length.toLocaleString()} ROWS
-    div(className='flex items-center gap-4 md:gap-8')
-      p(className='m-0 font-normal text-btable-muted-foreground/80') #{tablePagination.pageIndex + 1} / #{Math.max(1, table.getPageCount()).toLocaleString()}
-      div(className='flex items-center overflow-hidden h-9.5 rounded-sm divide-x divide-btable-border')
+    div(className='flex items-center gap-4 md:gap-8 max-md:w-full max-md:justify-between max-md:gap-1')
+      p(className='m-0 font-normal text-btable-muted-foreground/80 max-md:whitespace-nowrap max-md:tabular-nums max-md:min-w-[8ch]') #{tablePagination.pageIndex + 1} / #{Math.max(1, table.getPageCount()).toLocaleString()}
+      div(className='flex items-center overflow-hidden h-9.5 max-md:shrink-0 rounded-sm divide-x divide-btable-border')
         Button(className='rounded-none h-full! w-10! rotate-180' variant='ghost' size='icon-lg' aria-label='First page' icon='chevrons-right' disabled={!table.getCanPreviousPage()} onClick={() => table.firstPage()})
         Button(className='rounded-none h-full! w-10! rotate-180' variant='ghost' size='icon-lg' aria-label='Previous page' icon='chevron-right' disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()})
         Button(className='rounded-none h-full! w-10!' variant='ghost' size='icon-lg' aria-label='Next page' icon='chevron-right' disabled={!table.getCanNextPage()} onClick={() => table.nextPage()})

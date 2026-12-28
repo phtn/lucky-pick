@@ -60,4 +60,4 @@ setup
 
 AdminLayout(homeUrl={homeUrl} overviewPath={sandboxRoutePath})
   // AdminOverview({...preview} eyebrow='Sandbox · Sample data')
-  Speeding(value={43200} from={10000} className='font-sans font-[800]' prefix='₱')
+  Speeding(value={43200} from={10000} className='font-sans font-[800] max-md:text-[min(18vw,96px)]!' prefix='₱')

@@ -72,7 +72,7 @@ module
 
 component SwitcherActionRow
   props { action }: { action: SwitcherAction }
-  DropdownMenuItem(onClick={action.onSelect} disabled={action.disabled} variant={action.variant ?? 'default'} className="flex items-center gap-1 p-2 text-foreground/80 hover:bg-muted-foreground/10! hover:text-accent")
+  DropdownMenuItem(onClick={action.onSelect} disabled={action.disabled} variant={action.variant ?? 'default'} className="flex items-center max-md:flex-wrap gap-1 p-2 text-foreground/80 hover:bg-muted-foreground/10! hover:text-accent")
     div(className="flex size-6 items-center justify-center rounded-md")
       Icon(name={action.icon} className='size-4')
     // `whitespace-nowrap`: a figure is read as one word, and in a narrow menu
@@ -104,7 +104,7 @@ component SwitcherRoot
       activeItem?.imageUrl && activeItem.imageUrl !== brokenPhotoUrl ? activeItem.imageUrl : null
 
   DropdownMenu
-    DropdownMenuTrigger(render={trigger} className={cn('size-10', triggerColour, 'bg-transparent rounded-full overflow-hidden')} disabled={busy})
+    DropdownMenuTrigger(render={trigger} className={cn('size-10 max-md:px-0', triggerColour, 'bg-transparent rounded-full overflow-hidden')} disabled={busy})
       div(className="flex aspect-square _size-6 items-center justify-center")
         if avatarUrl
           img(
@@ -119,7 +119,7 @@ component SwitcherRoot
       // div(className=' min-w-0 h-6 flex items-center max-[760px]:hidden')
         // span(className={cn('font-sans font-[450] text-sm tracking-tight truncate', !fullLabel && 'capitalize', !tone && 'dark:text-muted-foreground')} title={label}) #{fullLabel ? label : label.split(' ').shift()}
       // Icon(name='select-caret' className='size-2.75 ml-1 opacity-70 dark:text-foreground/40 hidden md:flex')
-    DropdownMenuContent(className="min-w-54 max-w-72 bg-background" align="start" side="bottom" sideOffset={4})
+    DropdownMenuContent(className="min-w-54 max-w-72 max-md:w-[min(18rem,calc(100vw-1rem))] bg-background" align="start" side="bottom" sideOffset={4})
       DropdownMenuGroup
         if !items
           DropdownMenuLabel(className="font-normal text-xs text-muted-foreground opacity-80") #{title}

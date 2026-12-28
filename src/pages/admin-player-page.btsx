@@ -179,10 +179,10 @@ section(className='relative overview-page px-4 pb-16 md:px-6')
                     aside(className='min-w-0 border-t border-border/70 bg-muted/30 p-4 sm:p-6 md:border-t-0 md:border-l')
                       p(className={labelClass}) #{previewAmount > 0 ? 'Balances after transfer' : 'Current balances'}
                       dl(className='mt-4 grid gap-3 text-sm tabular-nums')
-                        div(className='flex items-baseline justify-between gap-3 border-b border-border/60 pb-3')
+                        div(className='flex items-baseline justify-between gap-3 max-md:flex-wrap max-md:gap-y-1 max-md:[&>dd]:ml-auto max-md:[&>dd]:whitespace-nowrap border-b border-border/60 pb-3')
                           dt(className='text-muted-foreground') Available to allocate
                           dd(className='text-right font-medium text-foreground') #{formatCredits(floatAvailable - previewAmount)}
-                        div(className='flex items-baseline justify-between gap-3')
+                        div(className='flex items-baseline justify-between gap-3 max-md:flex-wrap max-md:gap-y-1 max-md:[&>dd]:ml-auto max-md:[&>dd]:whitespace-nowrap')
                           dt(className='text-muted-foreground') Player balance
                           dd(className={cn('text-right font-medium', previewAmount > 0 ? POSITIVE_TONE : 'text-foreground')}) #{formatCredits(player.balance + previewAmount)}
 

@@ -37,7 +37,7 @@ Drawer.Root(open={open} onOpenChange={onOpenChange} swipeDirection={desktop ? 'r
           div
             Drawer.Title(className='text-xl font-semibold tracking-tight') #{title}
             Drawer.Description(className='mt-1 text-sm text-muted-foreground') #{description}
-          Drawer.Close(type='button' aria-label={`Close ${trigger.toLowerCase()}`} className='inline-flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring')
+          Drawer.Close(type='button' aria-label={`Close ${trigger.toLowerCase()}`} className='inline-flex size-8 max-md:size-10 shrink-0 items-center justify-center rounded-lg hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring')
             X(size={18} aria-hidden='true')
         Drawer.Content(className='results-dive-content min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6')
           | #{children}

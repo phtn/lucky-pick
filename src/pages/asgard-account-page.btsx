@@ -107,7 +107,7 @@ component LedgerTab
   else
     ul(className={cn(panelClass, 'divide-y divide-dashed divide-sidebar-border overflow-hidden')})
       each entry in detail.entries key entry._id
-        li(className='flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5')
+        li(className='flex flex-wrap items-center gap-x-3 gap-y-1 max-md:[&>:first-child]:w-full px-3 py-2.5')
           span(className='w-24 shrink-0 font-mono text-2xs text-muted-foreground') #{formatAccountDate(entry.createdAt)}
           span(className='min-w-0 flex-1 truncate text-sm text-foreground') #{formatLedgerLabel(entry)}
           if entry.memo?.trim()
@@ -224,7 +224,7 @@ component TopupsTab
       ul(className={cn(panelClass, 'divide-y divide-dashed divide-sidebar-border overflow-hidden')})
         each topup in detail.topups key topup._id
           li(className='grid gap-2 px-3 py-2.5')
-            div(className='flex flex-wrap items-center gap-x-3 gap-y-1')
+            div(className='flex flex-wrap items-center gap-x-3 gap-y-1 max-md:[&>:first-child]:w-full max-md:[&>:nth-child(2)]:basis-full')
               span(className='w-24 shrink-0 font-mono text-2xs text-muted-foreground') #{formatAccountDate(topup.createdAt)}
               span(className='min-w-0 flex-1 truncate text-sm text-foreground') #{topup.paymentReference || topup.note || 'No reference'}
               span(className={cn(chipClass, 'shrink-0', TOPUP_STATUS_TONE[topupDisplayStatus(topup)])}) #{TOPUP_STATUS_LABEL[topupDisplayStatus(topup)]}
@@ -296,7 +296,7 @@ setup
 
 section(className='flex min-h-0 flex-col')
   header(className='asgard-topbar')
-    div(className='flex min-w-0 items-center gap-3')
+    div(className='flex min-w-0 items-center gap-3 max-md:w-full')
       Link(
         ~ to={rosterPath}
         ~ aria-label='Back to the account roster'

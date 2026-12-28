@@ -13,6 +13,7 @@ module
 
   const labelClass = 'font-mono text-2xs uppercase tracking-[0.18em] text-muted-foreground'
   const panelClass = 'rounded-lg border border-sidebar-border bg-foreground/[0.015]'
+  const activityRowClass = 'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:[&>*]:w-auto max-md:[&>:first-child]:col-span-full'
   const emptyClass = 'rounded-lg border border-dashed border-sidebar-border px-4 py-10 text-center text-sm text-muted-foreground'
   const linkClass = 'truncate text-sm text-foreground underline-offset-4 hover:underline'
 
@@ -64,7 +65,7 @@ else
       else
         ul(className={cn(panelClass, 'divide-y divide-dashed divide-sidebar-border overflow-hidden')})
           each request in feed.pending key request.id
-            li(className='flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5')
+            li(className={activityRowClass})
               span(className='w-32 shrink-0 font-mono text-2xs text-muted-foreground') #{formatActivityTime(request.at)}
               if request.accountSlug
                 Link(to={asgardAccountPath(hostname, request.accountSlug)} className={cn(linkClass, 'min-w-0 flex-1')}) #{request.accountName}
@@ -82,9 +83,9 @@ else
       else
         ul(className={cn(panelClass, 'divide-y divide-dashed divide-sidebar-border overflow-hidden')})
           each event in feed.events key event.id
-            li(className='flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5')
+            li(className={activityRowClass})
               span(className='w-32 shrink-0 font-mono text-2xs text-muted-foreground') #{formatActivityTime(event.at)}
-              span(className='flex w-40 shrink-0 items-center gap-2 text-sm text-foreground')
+              span(className='flex w-40 max-md:col-span-full shrink-0 items-center gap-2 text-sm text-foreground')
                 span(aria-hidden={true} className={cn('size-1.5 shrink-0 rounded-full', ACCOUNT_ACTIVITY_TONE[event.kind])})
                 | #{ACCOUNT_ACTIVITY_LABEL[event.kind]}
               if event.accountSlug

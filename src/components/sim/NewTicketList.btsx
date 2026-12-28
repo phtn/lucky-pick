@@ -20,11 +20,11 @@ component TicketRow
   props { ticket, liveDrawn, liveHits = 0, leading = false }: { ticket: Ticket; liveDrawn?: ReadonlySet<number>; liveHits?: number; leading?: boolean }
   setup const settled = ticket.status !== 'pending';
 
-  div(className={cn('flex items-center justify-between rounded-full p-1.5 transition', ticket.status === 'won' ? 'bg-gradient-to-br from-primary/5 to-primary/1' : 'bg-raised', ticket.status === 'lost' && 'opacity-70', leading && liveHits > 0 && 'ring-1 ring-primary/50')})
-    div(className="flex flex-wrap gap-1.5")
+  div(className={cn('ticket-row flex items-center justify-between rounded-full p-1.5 transition', ticket.status === 'won' ? 'bg-gradient-to-br from-primary/5 to-primary/1' : 'bg-raised', ticket.status === 'lost' && 'opacity-70', leading && liveHits > 0 && 'ring-1 ring-primary/50')})
+    div(className="flex flex-wrap gap-1.5 max-md:flex-nowrap max-md:gap-1")
       each n in ticket.numbers key n
-        span(className={cn('flex size-7 items-center justify-center rounded-full font-sans text-base font-[550] transition', liveDrawn?.has(n) ? 'bg-primary text-primary-foreground' : settled ? 'bg-elevated/60 text-muted-foreground' : 'bg-foreground text-background')}) #{n}
-    div(className="flex shrink-0 items-center gap-1.5")
+        span(className={cn('flex size-7 max-md:size-[clamp(1.5rem,7vw,1.75rem)] max-md:text-sm items-center justify-center rounded-full font-sans text-base font-[550] transition', liveDrawn?.has(n) ? 'bg-primary text-primary-foreground' : settled ? 'bg-elevated/60 text-muted-foreground' : 'bg-foreground text-background')}) #{n}
+    div(className="flex shrink-0 items-center gap-1.5 max-md:whitespace-nowrap max-md:tabular-nums")
       if settled
         fragment
           span(className="text-xs tabular-nums text-muted-foreground" title="Numbers matched") #{ticket.hits}/#{ticket.required}
@@ -56,7 +56,7 @@ TabPanel(defaultValue="tickets" className="space-y-1 p-2")
   TabPanelList(aria-label="Tickets" className="justify-between")
     TabPanelTrigger(value="tickets" className="gap-2 px-2 py-1 text-xs font-bold tracking-[0.02em]")
       | MY TICKETS
-      span(className="flex size-6 items-center justify-center rounded-full bg-elevated/40 text-sm font-semibold") #{pending.length}
+      span(className="flex size-6 max-md:h-6 max-md:w-[7ch] max-md:shrink-0 max-md:tabular-nums items-center justify-center rounded-full bg-elevated/40 text-sm font-semibold") #{pending.length}
     TabPanelTrigger(value="history" className="px-2 py-1") History
 
   TabPanelContent(value="tickets" className={panelClass})

@@ -61,10 +61,10 @@ header(className="app-header")
       //   span(className="brand-mark__orbit animate-spin blur-xs" aria-hidden="true")
       //   span(className="brand-mark__orbit -rotate-12 scale-130 opacity-20 animate-pulse" aria-hidden="true")
       //   span(className="brand-mark__orbit" aria-hidden="true")
-      div
+      div(className="max-md:min-w-0")
         Link(to="/")
           h1(className="flex items-center gap-2 text-[22px] md:text-xl font-bold tracking-tighter leading-none")
-            img(src='/assets/lp-wordmark-04.svg' className='h-12 w-full aspect-auto')
+            img(src='/assets/lp-wordmark-04.svg' className='h-12 w-full aspect-auto max-md:object-contain max-md:object-left')
             span(className="hidden! live-chip text-[10px] uppercase tracking-[0.18em]")
               span(className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse")
               | #{" Live"}
@@ -83,7 +83,7 @@ header(className="app-header")
         ~ onSwitchGame={onSwitchGame}
         ~ )
 
-    div(className="app-header__account flex items-start gap-2")
+    div(className="app-header__account flex items-start max-md:items-center gap-2")
       BankerSwitcher(onNotify={onNotify})
       AccountSwitcher(onNotify={onNotify})
         DropdownMenuSeparator

@@ -7,6 +7,7 @@
 @import './styles/doom.css';
 @import './styles/soft-pop.css';
 @import './styles/smooth-reveal.css';
+@import './styles/mobile-console.css';
 
 @source "./**/*.btsx";
 
@@ -1435,6 +1436,84 @@
     gap: 10px 12px;
   }
 
+  /* Leave the same room for the logo while account controls load. */
+  .app-header__brand {
+    max-width: calc(100vw - 180px);
+  }
+
+  .app-frame {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .bet-panel__header > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bet-panel__header > :last-child {
+    min-width: 10rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stake-options {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stake-options button {
+    height: 36px;
+    padding-inline: 2px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Keep the action row in place across the six-, seven- and eight-row pools. */
+  .number-grid__new {
+    aspect-ratio: 1;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: clamp(5px, 1.6vw, 10px);
+    align-items: center;
+  }
+
+  .number-grid__new button {
+    width: 100%;
+    min-width: 0;
+    font-size: clamp(15px, 4.5vw, 18px);
+  }
+
+  .number-grid__actions button {
+    height: 40px;
+    white-space: nowrap;
+  }
+
+  .random-bets__options button {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ticket-row {
+    flex-wrap: wrap;
+    gap: 4px;
+    border-radius: 18px;
+  }
+
+  .ticket-row > :last-child {
+    margin-left: auto;
+  }
+
+  [data-slot='tab-panel-trigger'] {
+    min-height: 44px;
+    padding-inline: 8px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .results-dive-popup,
+  .results-dive-content fieldset {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .mode-switch__item {
     height: 34px;
     padding: 0 14px;
@@ -1455,6 +1534,8 @@
   }
 
   .game-chip {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
     padding: 8px 4px;
     border-radius: 15px;
   }
@@ -1505,6 +1586,37 @@
   .draw-cta {
     height: 60px;
     font-size: 14px;
+  }
+}
+
+@media (max-width: 459px) {
+  /* Give the stake choices their own row below the label and jackpot. */
+  .bet-panel__header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+
+  .bet-panel__header > :first-child {
+    display: contents;
+  }
+
+  .bet-panel__header > :last-child {
+    grid-area: 1 / 2;
+    justify-content: flex-end;
+  }
+
+  .random-bets__options button > span:first-child {
+    font-size: clamp(12px, 3.7vw, 16px);
+  }
+
+  .random-bets__options .bet-submit > span:first-child {
+    font-size: clamp(12px, 3.7vw, 14px);
+  }
+
+  [data-slot='tab-panel-trigger'] {
+    font-size: 13px;
+    padding-inline: 6px;
   }
 }
 

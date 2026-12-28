@@ -48,11 +48,11 @@ setup
   const stakeOptions = stakes ?? [];
 
 div(className="bet-panel bg-sunken sm:p-[var(--bet-panel-padding,1.5rem)]! portrait:p-2! border portrait:border-0 rounded-[1rem] md:rounded-[2rem]")
-  div(className='bet-panel__header flex items-center justify-between mb-4')
+  div(className='bet-panel__header flex items-center justify-between mb-4 max-md:gap-2')
     div
       div(className="flex items-center justify-between")
         h2(className="text-xs font-bold tracking-[0.02em] flex items-center gap-2") STAKES
-      div(className="mb-2")
+      div(className="mb-2 max-md:hidden")
         div(className="hidden _grid grid-cols-3 gap-1 p-1 rounded-[16px]")
           each bt in sellable key bt
             button(
@@ -63,8 +63,8 @@ div(className="bet-panel bg-sunken sm:p-[var(--bet-panel-padding,1.5rem)]! portr
               | #{"/6 "}
               | #{bt === 6 ? 'JACKPOT' : ''}
       if stakeOptions.length > 1
-        div(className="mb-2")
-          div(className="flex items-center gap-1")
+        div(className="mb-2 max-md:mb-0 max-md:col-span-full")
+          div(className="stake-options flex items-center gap-1")
             each stake in stakeOptions key stake
               button(
                 ~ onClick={() => onSelectStake && onSelectStake(stake)}

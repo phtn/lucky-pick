@@ -59,7 +59,7 @@ component Requests
     else
       ul(className='divide-y divide-border/60')
         each item in value.page key item.id
-          li(className='flex flex-wrap items-center gap-x-4 gap-y-2 py-3')
+          li(className='flex flex-wrap items-center gap-x-4 gap-y-2 py-3 max-md:[&>div:last-child]:w-full max-md:[&>div:last-child]:justify-end')
             div(className='min-w-0 flex-1')
               p(className='break-words text-sm font-medium') #{item.playerName}
               time(className='text-xs text-muted-foreground' dateTime={new Date(item.createdAt).toISOString()}) #{date.format(item.createdAt)}
@@ -84,7 +84,7 @@ props { accountId }: { accountId: Id<'accounts'> }
 
 Panel(title='Player cashouts' description='Review requests and record payment after paying the player directly.' collapsible={false})
   TabPanel(defaultValue='pending' className='space-y-3')
-    TabPanelList(aria-label='Cashout status' activateOnFocus)
+    TabPanelList(className='max-md:grid max-md:grid-cols-2' aria-label='Cashout status' activateOnFocus)
       each view in views key view.status
         TabPanelTrigger(value={view.status}) #{view.label}
     each view in views key view.status
